@@ -1,0 +1,16 @@
+Name: api_svr
+Host: 0.0.0.0
+Port: 8081
+
+OrderRpc:
+  Endpoints:
+    - 127.0.0.1:8082
+  NonBlock: true
+
+PostgresDSN: "host=127.0.0.1 port=5432 user=postgres dbname=cpay_db sslmode=disable TimeZone=Asia/Shanghai"
+
+AdminApiKey: cpay-admin-key
+
+CorsOrigins:
+  - http://localhost:8088
+  - http://localhost:8089

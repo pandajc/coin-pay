@@ -1,0 +1,132 @@
+syntax = "v1"
+
+// api_svr：商家 HTTP 入口（HMAC）+ 收银台查询 + admin（X-Admin-Key）
+// 鉴权与签名规范见 td_v3.md §10
+type (
+	CreatePaymentReq {
+		MerchantOrderNo string `json:"merchant_order_no"`
+		Amount          string `json:"amount"`
+		ChainId         int64  `json:"chain_id"`
+		Token           string `json:"token"`
+		Description     string `json:"description,optional"`
+		RedirectUrl     string `json:"redirect_url,optional"`
+	}
+	CreatePaymentResp {
+		PayId          string `json:"pay_id"`
+		DepositAddr    string `json:"deposit_addr"`
+		ChainId        int64  `json:"chain_id"`
+		Token          string `json:"token"`
+		ExpectedAmount string `json:"expected_amount"`
+		ExpireAt       string `json:"expire_at"`
+		CashierUrl     string `json:"cashier_url"`
+	}
+	GetPaymentReq {
+		PayId string `path:"payId"`
+	}
+	PaymentResp {
+		PayId           string `json:"pay_id"`
+		Status          string `json:"status"`
+		MerchantOrderNo string `json:"merchant_order_no"`
+		ExpectedAmount  string `json:"expected_amount"`
+		PaidAmount      string `json:"paid_amount"`
+		DepositAddr     string `json:"deposit_addr"`
+		Token           string `json:"token"`
+		ChainId         int64  `json:"chain_id"`
+		ExpireAt        string `json:"expire_at"`
+	}
+	CashierGetPaymentReq {
+		PayId string `path:"payId"`
+		Token string `form:"t,optional"`
+	}
+	AdminCreateMerchantReq {
+		Name        string `json:"name"`
+		CallbackUrl string `json:"callback_url"`
+		FeeRate     string `json:"fee_rate,optional"`
+		PayoutAddr  string `json:"payout_addr,optional"`
+		RiskLevel   int32  `json:"risk_level,optional"`
+	}
+	AdminCreateMerchantResp {
+		MerchantId   int64  `json:"merchant_id"`
+		MerchantCode string `json:"merchant_code"`
+		ApiKey       string `json:"api_key"`
+		ApiSecret    string `json:"api_secret"` // 明文仅本次返回
+	}
+	AdminUpdateMerchantReq {
+		Id          int64  `path:"id"`
+		FeeRate     string `json:"fee_rate,optional"`
+		CallbackUrl string `json:"callback_url,optional"`
+		PayoutAddr  string `json:"payout_addr,optional"`
+		Status      int32  `json:"status,optional"`
+	}
+	AdminUpdateMerchantResp {
+		Ok bool `json:"ok"`
+	}
+	AdminListReceiptsReq {
+		Review   int32 `form:"review,optional"`
+		Page     int32 `form:"page,default=1"`
+		PageSize int32 `form:"pageSize,default=20"`
+	}
+	Receipt {
+		Id             int64  `json:"id"`
+		ChainId        int64  `json:"chain_id"`
+		TxHash         string `json:"tx_hash"`
+		FromAddr       string `json:"from_addr"`
+		ToAddr         string `json:"to_addr"`
+		TokenAddr      string `json:"token_addr"`
+		Amount         string `json:"amount"`
+		Status         string `json:"status"`
+		ReviewFlag     int32  `json:"review_flag"`
+		MismatchReason string `json:"mismatch_reason"`
+		BoundPayId     string `json:"bound_pay_id"`
+		BlockNumber    int64  `json:"block_number"`
+	}
+	AdminListReceiptsResp {
+		Total int64     `json:"total"`
+		Items []Receipt `json:"items"`
+	}
+)
+
+@server (
+	group:      payment
+	middleware: HmacAuth
+	prefix:     /api/v1
+)
+service api_svr {
+	@doc "商家创建支付单（HMAC 验签，幂等）"
+	@handler CreatePayment
+	post /payments (CreatePaymentReq) returns (CreatePaymentResp)
+
+	@doc "商家查询支付单"
+	@handler GetPayment
+	get /payments/:payId (GetPaymentReq) returns (PaymentResp)
+}
+
+@server (
+	group:  cashier
+	prefix: /api/v1/cashier
+)
+service api_svr {
+	@doc "收银台轮询支付状态（短期访问凭证，不带商户密钥）"
+	@handler CashierGetPayment
+	get /payments/:payId (CashierGetPaymentReq) returns (PaymentResp)
+}
+
+@server (
+	group:      admin
+	middleware: AdminAuth
+	prefix:     /api/v1/admin
+)
+service api_svr {
+	@doc "注册商家：生成商户号/api_key/api_secret（secret 明文仅本次返回）"
+	@handler AdminCreateMerchant
+	post /merchants (AdminCreateMerchantReq) returns (AdminCreateMerchantResp)
+
+	@doc "修改商家配置（费率/回调地址/打款地址/状态）"
+	@handler AdminUpdateMerchant
+	put /merchants/:id (AdminUpdateMerchantReq) returns (AdminUpdateMerchantResp)
+
+	@doc "异常资金流水查询（review=1 待处理 / 0 仅记录）"
+	@handler AdminListReceipts
+	get /tx/receipts (AdminListReceiptsReq) returns (AdminListReceiptsResp)
+}
+

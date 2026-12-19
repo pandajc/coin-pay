@@ -1,0 +1,2 @@
+Name: settle_svr
+ListenOn: 0.0.0.0:8087
