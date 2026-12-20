@@ -1,3 +1,6 @@
+// Code scaffolded by goctl. Safe to edit.
+// goctl 1.10.1
+
 package logic
 
 import (
@@ -7,6 +10,7 @@ import (
 	"coin-pay/service/order_svr/order"
 
 	"github.com/zeromicro/go-zero/core/logx"
+	"gorm.io/gorm"
 )
 
 type GetPaymentLogic struct {
@@ -15,6 +19,7 @@ type GetPaymentLogic struct {
 	logx.Logger
 }
 
+// 按 pay_id 查询支付单
 func NewGetPaymentLogic(ctx context.Context, svcCtx *svc.ServiceContext) *GetPaymentLogic {
 	return &GetPaymentLogic{
 		ctx:    ctx,
@@ -23,9 +28,32 @@ func NewGetPaymentLogic(ctx context.Context, svcCtx *svc.ServiceContext) *GetPay
 	}
 }
 
-// 按 pay_id 查询支付单
 func (l *GetPaymentLogic) GetPayment(in *order.GetPaymentReq) (*order.GetPaymentResp, error) {
-	// todo: add your logic here and delete this line
+	p, err := l.svcCtx.Query.PaymentsTab.WithContext(l.ctx).
+		Where(l.svcCtx.Query.PaymentsTab.PayID.Eq(in.PayId)).
+		First()
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, fmtNotFoundError()
+		}
+		return nil, err
+	}
 
-	return &order.GetPaymentResp{}, nil
+	return &order.GetPaymentResp{
+		PayId:           p.PayID,
+		MerchantId:      p.MerchantID,
+		MerchantOrderNo: p.MerchantOrderNo,
+		Status:          p.Status,
+		ExpectedAmount:  p.ExpectedAmount,
+		PaidAmount:      p.PaidAmount,
+		DepositAddr:     p.DepositAddr,
+		AddressId:       p.AddressID,
+		ChainId:         p.ChainID,
+		TokenAddr:       p.TokenAddr,
+		TxHash:          derefStr(p.TxHash),
+		LateFlag:        p.LateFlag == 1,
+		OverpaidFlag:    p.OverpaidFlag == 1,
+		ExpireAt:        fmtTimePtr(p.ExpireAt),
+		ConfirmedAt:     fmtTimePtr(p.ConfirmedAt),
+	}, nil
 }

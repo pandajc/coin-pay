@@ -17,7 +17,7 @@ import (
 	"google.golang.org/grpc/reflection"
 )
 
-var configFile = flag.String("f", "etc/wallet.yaml", "the config file")
+var configFile = flag.String("f", "etc/wallet_svr.yaml", "the config file")
 
 func main() {
 	flag.Parse()

@@ -7,6 +7,8 @@ import (
 	"coin-pay/service/sign_svr/sign"
 
 	"github.com/zeromicro/go-zero/core/logx"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 type SignRawTxLogic struct {
@@ -25,7 +27,5 @@ func NewSignRawTxLogic(ctx context.Context, svcCtx *svc.ServiceContext) *SignRaw
 
 // 签名原始交易
 func (l *SignRawTxLogic) SignRawTx(in *sign.SignRawTxReq) (*sign.SignRawTxResp, error) {
-	// todo: add your logic here and delete this line
-
-	return &sign.SignRawTxResp{}, nil
+	return nil, status.Errorf(codes.Unimplemented, "sign_svr: LevelDB 私钥库未初始化（td_v3 §6.3 TODO）")
 }

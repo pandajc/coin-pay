@@ -1,0 +1,12 @@
+Name: order_svr
+ListenOn: 0.0.0.0:8082
+
+WalletRpc:
+  Endpoints:
+    - 127.0.0.1:8083
+  NonBlock: true
+
+PostgresDSN: "host=127.0.0.1 port=5432 user=postgres dbname=cpay_db sslmode=disable TimeZone=Asia/Shanghai"
+
+PayWindowMinutes: 30
+ScanBufferMinutes: 30

@@ -12,19 +12,19 @@ const TableNameAddressPoolTab = "address_pool_tab"
 
 // AddressPoolTab mapped from table <address_pool_tab>
 type AddressPoolTab struct {
-	ID            int64     `gorm:"column:id;primaryKey;autoIncrement:true" json:"id"`
-	ChainID       int64     `gorm:"column:chain_id;not null" json:"chain_id"`
-	DeriveIndex   int64     `gorm:"column:derive_index;not null" json:"derive_index"`
-	Addr          string    `gorm:"column:addr;not null" json:"addr"`
-	BatchNo       string    `gorm:"column:batch_no;not null" json:"batch_no"`
-	Status        int16     `gorm:"column:status;not null" json:"status"`
-	BoundPayID    string    `gorm:"column:bound_pay_id;not null" json:"bound_pay_id"`
-	Balance       string    `gorm:"column:balance;not null" json:"balance"`
-	NativeBalance string    `gorm:"column:native_balance;not null" json:"native_balance"`
-	ReuseReadyAt  time.Time `gorm:"column:reuse_ready_at" json:"reuse_ready_at"`
-	LastBalanceAt time.Time `gorm:"column:last_balance_at" json:"last_balance_at"`
-	CreatedAt     time.Time `gorm:"column:created_at;not null;default:now()" json:"created_at"`
-	UpdatedAt     time.Time `gorm:"column:updated_at;not null;default:now()" json:"updated_at"`
+	ID            int64      `gorm:"column:id;primaryKey;autoIncrement:true" json:"id"`
+	ChainID       int64      `gorm:"column:chain_id;not null" json:"chain_id"`
+	DeriveIndex   int64      `gorm:"column:derive_index;not null" json:"derive_index"`
+	Addr          string     `gorm:"column:addr;not null" json:"addr"`
+	BatchNo       string     `gorm:"column:batch_no;not null" json:"batch_no"`
+	Status        int16      `gorm:"column:status;not null" json:"status"`
+	BoundPayID    string     `gorm:"column:bound_pay_id;not null" json:"bound_pay_id"`
+	Balance       string     `gorm:"column:balance;not null" json:"balance"`
+	NativeBalance string     `gorm:"column:native_balance;not null" json:"native_balance"`
+	ReuseReadyAt  *time.Time `gorm:"column:reuse_ready_at" json:"reuse_ready_at"`
+	LastBalanceAt *time.Time `gorm:"column:last_balance_at" json:"last_balance_at"`
+	CreatedAt     time.Time  `gorm:"column:created_at;not null;default:now()" json:"created_at"`
+	UpdatedAt     time.Time  `gorm:"column:updated_at;not null;default:now()" json:"updated_at"`
 }
 
 // TableName AddressPoolTab's table name

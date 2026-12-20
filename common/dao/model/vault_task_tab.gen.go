@@ -12,20 +12,20 @@ const TableNameVaultTaskTab = "vault_task_tab"
 
 // VaultTaskTab mapped from table <vault_task_tab>
 type VaultTaskTab struct {
-	ID         int64     `gorm:"column:id;primaryKey;autoIncrement:true" json:"id"`
-	VaultNo    string    `gorm:"column:vault_no;not null" json:"vault_no"`
-	ChainID    int64     `gorm:"column:chain_id;not null" json:"chain_id"`
-	FromAddr   string    `gorm:"column:from_addr;not null" json:"from_addr"`
-	ToAddr     string    `gorm:"column:to_addr;not null" json:"to_addr"`
-	Amount     string    `gorm:"column:amount;not null" json:"amount"`
-	Status     string    `gorm:"column:status;not null;default:PENDING" json:"status"`
-	TxHash     string    `gorm:"column:tx_hash;not null" json:"tx_hash"`
-	GasPrice   string    `gorm:"column:gas_price;not null" json:"gas_price"`
-	Nonce      int64     `gorm:"column:nonce;not null" json:"nonce"`
-	RetryCount int32     `gorm:"column:retry_count;not null" json:"retry_count"`
-	ExecutedAt time.Time `gorm:"column:executed_at" json:"executed_at"`
-	CreatedAt  time.Time `gorm:"column:created_at;not null;default:now()" json:"created_at"`
-	UpdatedAt  time.Time `gorm:"column:updated_at;not null;default:now()" json:"updated_at"`
+	ID         int64      `gorm:"column:id;primaryKey;autoIncrement:true" json:"id"`
+	VaultNo    string     `gorm:"column:vault_no;not null" json:"vault_no"`
+	ChainID    int64      `gorm:"column:chain_id;not null" json:"chain_id"`
+	FromAddr   string     `gorm:"column:from_addr;not null" json:"from_addr"`
+	ToAddr     string     `gorm:"column:to_addr;not null" json:"to_addr"`
+	Amount     string     `gorm:"column:amount;not null" json:"amount"`
+	Status     string     `gorm:"column:status;not null;default:PENDING" json:"status"`
+	TxHash     string     `gorm:"column:tx_hash;not null" json:"tx_hash"`
+	GasPrice   string     `gorm:"column:gas_price;not null" json:"gas_price"`
+	Nonce      int64      `gorm:"column:nonce;not null" json:"nonce"`
+	RetryCount int32      `gorm:"column:retry_count;not null" json:"retry_count"`
+	ExecutedAt *time.Time `gorm:"column:executed_at" json:"executed_at"`
+	CreatedAt  time.Time  `gorm:"column:created_at;not null;default:now()" json:"created_at"`
+	UpdatedAt  time.Time  `gorm:"column:updated_at;not null;default:now()" json:"updated_at"`
 }
 
 // TableName VaultTaskTab's table name

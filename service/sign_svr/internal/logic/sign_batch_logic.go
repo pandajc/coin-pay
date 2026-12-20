@@ -7,6 +7,8 @@ import (
 	"coin-pay/service/sign_svr/sign"
 
 	"github.com/zeromicro/go-zero/core/logx"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 type SignBatchLogic struct {
@@ -25,7 +27,5 @@ func NewSignBatchLogic(ctx context.Context, svcCtx *svc.ServiceContext) *SignBat
 
 // 批量签名
 func (l *SignBatchLogic) SignBatch(in *sign.SignBatchReq) (*sign.SignBatchResp, error) {
-	// todo: add your logic here and delete this line
-
-	return &sign.SignBatchResp{}, nil
+	return nil, status.Errorf(codes.Unimplemented, "sign_svr: LevelDB 私钥库未初始化（td_v3 §6.3 TODO）")
 }

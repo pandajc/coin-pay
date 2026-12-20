@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>订单支付</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="card">
+    <!-- 顶部：标题 + 支付单号 -->
+    <header class="card-header">
+      <h1 class="title">订单支付</h1>
+      <p class="pay-id-row">支付单号：<span id="pay-id" class="mono">--</span></p>
+    </header>
+
+    <!-- 金额区：应付金额 + token + 订单号 / 链 ID -->
+    <section class="amount-box">
+      <p class="amount-label">应付金额</p>
+      <p class="amount-line"><span id="expected-amount" class="amount">--</span><span id="token" class="token"></span></p>
+      <p class="sub-line">商户订单号：<span id="merchant-order-no" class="mono">--</span></p>
+      <p class="sub-line">Chain ID：<span id="chain-id" class="mono">--</span></p>
+    </section>
+
+    <!-- 收款区：二维码 + 地址 + 复制 -->
+    <section id="pay-box" class="pay-box">
+      <canvas id="qr-canvas" class="qr" width="180" height="180" aria-label="收款地址二维码"></canvas>
+      <p class="addr-label">收款地址</p>
+      <div class="addr-row">
+        <span id="deposit-addr" class="mono addr">--</span>
+        <button id="copy-btn" class="copy-btn" type="button">复制</button>
+      </div>
+      <p class="qr-hint">请使用钱包扫码或复制地址完成转账</p>
+    </section>
+
+    <!-- 状态区：四态（等待支付 / 已收到待确认 / 已完成 / 已过期） -->
+    <section class="status-box">
+      <div id="status-waiting" class="status-item active">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9"></circle>
+          <path d="M12 7v5l3 2"></path>
+        </svg>
+        <span>等待支付</span>
+      </div>
+      <div id="status-received" class="status-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3v12"></path>
+          <path d="m7 10 5 5 5-5"></path>
+          <path d="M5 21h14"></path>
+        </svg>
+        <span>已收到待确认</span>
+      </div>
+      <div id="status-done" class="status-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9"></circle>
+          <path d="m8 12 3 3 5-6"></path>
+        </svg>
+        <span>已完成</span>
+      </div>
+      <div id="status-expired" class="status-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9"></circle>
+          <path d="m9 9 6 6"></path>
+          <path d="m15 9-6 6"></path>
+        </svg>
+        <span>已过期</span>
+      </div>
+      <p id="error-tip" class="error-tip hidden">网络异常，继续重试中…</p>
+    </section>
+
+    <!-- 过期 / 关单面板：固定文案 + 返回商户（有 redirect 参数才显示按钮） -->
+    <section id="expired-panel" class="expired-panel hidden">
+      <p id="expired-text" class="expired-text">订单已过期。若您已转账，请联系商家客服并提供交易哈希</p>
+      <button id="back-btn" class="back-btn hidden" type="button">返回商户</button>
+    </section>
+
+    <!-- 倒计时：基于 expire_at 的 mm:ss（过期或无 expire_at 不显示） -->
+    <p id="countdown" class="countdown hidden">剩余支付时间 <span id="countdown-time" class="countdown-time">00:00</span></p>
+
+    <!-- 底部说明 -->
+    <footer class="footer">请在倒计时内完成支付，仅支持所选链与代币</footer>
+  </main>
+
+  <!-- 原生 toast 提示 div（不用任何库） -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

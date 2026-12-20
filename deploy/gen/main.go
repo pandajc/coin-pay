@@ -21,7 +21,7 @@ func main() {
 	g := gen.NewGenerator(gen.Config{
 		OutPath:      "common/dao/query", // 生成 query 链式 DAO
 		ModelPkgPath: "common/dao/model", // 生成表结构体
-		FieldNullable: false,             // 非空列生成非指针字段
+		FieldNullable: true,              // 可空列生成指针字段（time.Time/string 零值不可入 PG）
 	})
 
 	g.UseDB(db)
