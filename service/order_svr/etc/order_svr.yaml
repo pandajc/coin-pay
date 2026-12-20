@@ -6,7 +6,14 @@ WalletRpc:
     - 127.0.0.1:8083
   NonBlock: true
 
+MQ:
+  Brokers:
+    - 127.0.0.1:9093
+
 PostgresDSN: "host=127.0.0.1 port=5432 user=postgres dbname=cpay_db sslmode=disable TimeZone=Asia/Shanghai"
 
 PayWindowMinutes: 30
 ScanBufferMinutes: 30
+
+MockChain: true
+MockConfirmAfterSeconds: 5

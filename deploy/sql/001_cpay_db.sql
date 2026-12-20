@@ -49,11 +49,26 @@ CREATE UNIQUE INDEX uk_payments_tx_hash ON payments_tab (tx_hash);
 CREATE INDEX idx_payments_status_expire ON payments_tab (status, expire_at);
 CREATE INDEX idx_payments_deposit_addr ON payments_tab (deposit_addr);
 
--- 5.3 派生地址池
+-- 5.3 父地址表（方案 B：sign_svr 持助记词做全部派生；本表只存地址与序号，无任何密钥材料）
+CREATE TABLE addr_parent_tab (
+  id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  chain_id    BIGINT      NOT NULL,
+  parent_addr VARCHAR(42) NOT NULL,
+  seq         BIGINT      NOT NULL DEFAULT 0,  -- BIP44 地址索引 m/44'/60'/0'/0/{seq}（单调递增）
+  batch_no    VARCHAR(64) NOT NULL DEFAULT '',
+  status      SMALLINT    NOT NULL DEFAULT 1, -- 1=ACTIVE 0=RETIRED(多种子轮换预留)
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX uk_addr_parent_addr ON addr_parent_tab (parent_addr);
+CREATE INDEX idx_addr_parent_chain ON addr_parent_tab (chain_id, status);
+
+-- 5.3 派生地址池（子地址：parent_addr 建立父子映射，签名时按此反查父地址再调 sign_svr）
 CREATE TABLE address_pool_tab (
   id              BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   chain_id        BIGINT         NOT NULL,
-  derive_index    BIGINT         NOT NULL,
+  parent_addr     VARCHAR(42)    NOT NULL DEFAULT '', -- 父地址（空=历史种子地址）
+  derive_index    BIGINT         NOT NULL,            -- 父地址内的派生序号
   addr            VARCHAR(42)    NOT NULL,
   batch_no        VARCHAR(64)    NOT NULL DEFAULT '',
   status          SMALLINT       NOT NULL DEFAULT 0, -- 0=SEEDING 1=FREE 2=BOUND 3=SWEEPING 4=SWEEPED
@@ -66,10 +81,11 @@ CREATE TABLE address_pool_tab (
   updated_at      TIMESTAMPTZ    NOT NULL DEFAULT now()
 );
 CREATE UNIQUE INDEX uk_addr_pool_addr ON address_pool_tab (addr);
-CREATE UNIQUE INDEX uk_addr_pool_chain_index ON address_pool_tab (chain_id, derive_index);
+CREATE UNIQUE INDEX uk_addr_pool_parent_index ON address_pool_tab (chain_id, parent_addr, derive_index);
 CREATE INDEX idx_addr_pool_status ON address_pool_tab (status, chain_id);
 CREATE INDEX idx_addr_pool_batch ON address_pool_tab (batch_no, status);
 CREATE INDEX idx_addr_pool_reuse ON address_pool_tab (status, reuse_ready_at);
+CREATE INDEX idx_addr_pool_parent ON address_pool_tab (parent_addr);
 
 -- 5.4 链上交易表
 CREATE TABLE tx_receipt_tab (

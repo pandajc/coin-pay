@@ -72,9 +72,12 @@ start_go() { # $1=name $2=port（配置一律绝对路径，彻底不依赖 cwd�
 }
 
 cmd_start() {
-  # 1. 端口占用先全部 kill；无端口的 worker 孤儿按二进制名清理（[_] 转义防自杀匹配）
+  # 1. 按服务名清理旧进程（不以宽泛 pattern 误杀），端口占用兜底 kill
+  for entry in "${GO_SVRS[@]}"; do
+    local name="${entry%%:*}"
+    pkill -9 -f "$BIN_DIR/$name" 2>/dev/null || true
+  done
   for p in "${ALL_PORTS[@]}"; do kill_port "$p"; done
-  pkill -9 -f "coin-pay/bin/[a-z]+_svr" 2>/dev/null || true
 
   # 2. 编译
   do_build
@@ -116,9 +119,12 @@ cmd_stop() {
     pid=$(cat "$f")
     kill -9 "-$pid" 2>/dev/null || kill -9 "$pid" 2>/dev/null || true
   done
-  # 2. 兜底：端口占用 + 无端口 worker 孤儿 + next dev 残留
-  for p in "${ALL_PORTS[@]}"; do kill_port "$p"; done
-  pkill -9 -f "coin-pay/bin/[a-z]+_svr" 2>/dev/null || true
+  # 2. 兜底：按服务名逐个清理（worker 无端口，必须按名）+ 前端进程
+  for entry in "${GO_SVRS[@]}"; do
+    local name="${entry%%:*}"
+    pkill -9 -f "$BIN_DIR/$name" 2>/dev/null || true
+  done
+  pkill -9 -f "app/frontend_svr" 2>/dev/null || true
   pkill -9 -f "merchant_app/node_modules" 2>/dev/null || true
   echo "    已停止。日志保留在 logs/"
 }

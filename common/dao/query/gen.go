@@ -18,6 +18,7 @@ import (
 func Use(db *gorm.DB, opts ...gen.DOOption) *Query {
 	return &Query{
 		db:                 db,
+		AddrParentTab:      newAddrParentTab(db, opts...),
 		AddressPoolTab:     newAddressPoolTab(db, opts...),
 		CallbackLogTab:     newCallbackLogTab(db, opts...),
 		FuelTaskTab:        newFuelTaskTab(db, opts...),
@@ -36,6 +37,7 @@ func Use(db *gorm.DB, opts ...gen.DOOption) *Query {
 type Query struct {
 	db *gorm.DB
 
+	AddrParentTab      addrParentTab
 	AddressPoolTab     addressPoolTab
 	CallbackLogTab     callbackLogTab
 	FuelTaskTab        fuelTaskTab
@@ -55,6 +57,7 @@ func (q *Query) Available() bool { return q.db != nil }
 func (q *Query) clone(db *gorm.DB) *Query {
 	return &Query{
 		db:                 db,
+		AddrParentTab:      q.AddrParentTab.clone(db),
 		AddressPoolTab:     q.AddressPoolTab.clone(db),
 		CallbackLogTab:     q.CallbackLogTab.clone(db),
 		FuelTaskTab:        q.FuelTaskTab.clone(db),
@@ -81,6 +84,7 @@ func (q *Query) WriteDB() *Query {
 func (q *Query) ReplaceDB(db *gorm.DB) *Query {
 	return &Query{
 		db:                 db,
+		AddrParentTab:      q.AddrParentTab.replaceDB(db),
 		AddressPoolTab:     q.AddressPoolTab.replaceDB(db),
 		CallbackLogTab:     q.CallbackLogTab.replaceDB(db),
 		FuelTaskTab:        q.FuelTaskTab.replaceDB(db),
@@ -97,6 +101,7 @@ func (q *Query) ReplaceDB(db *gorm.DB) *Query {
 }
 
 type queryCtx struct {
+	AddrParentTab      *addrParentTabDo
 	AddressPoolTab     *addressPoolTabDo
 	CallbackLogTab     *callbackLogTabDo
 	FuelTaskTab        *fuelTaskTabDo
@@ -113,6 +118,7 @@ type queryCtx struct {
 
 func (q *Query) WithContext(ctx context.Context) *queryCtx {
 	return &queryCtx{
+		AddrParentTab:      q.AddrParentTab.WithContext(ctx),
 		AddressPoolTab:     q.AddressPoolTab.WithContext(ctx),
 		CallbackLogTab:     q.CallbackLogTab.WithContext(ctx),
 		FuelTaskTab:        q.FuelTaskTab.WithContext(ctx),

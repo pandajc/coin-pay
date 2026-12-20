@@ -14,16 +14,22 @@ import (
 )
 
 type (
-	DeriveAddressReq  = sign.DeriveAddressReq
-	DeriveAddressResp = sign.DeriveAddressResp
-	SignBatchReq      = sign.SignBatchReq
-	SignBatchResp     = sign.SignBatchResp
-	SignRawTxReq      = sign.SignRawTxReq
-	SignRawTxResp     = sign.SignRawTxResp
+	ChildKey            = sign.ChildKey
+	DeriveChildrenReq   = sign.DeriveChildrenReq
+	DeriveChildrenResp  = sign.DeriveChildrenResp
+	GenerateParentsReq  = sign.GenerateParentsReq
+	GenerateParentsResp = sign.GenerateParentsResp
+	ParentKey           = sign.ParentKey
+	SignBatchReq        = sign.SignBatchReq
+	SignBatchResp       = sign.SignBatchResp
+	SignRawTxReq        = sign.SignRawTxReq
+	SignRawTxResp       = sign.SignRawTxResp
 
 	Sign interface {
-		// 派生收款地址（内存派生，不落盘私钥）
-		DeriveAddress(ctx context.Context, in *DeriveAddressReq, opts ...grpc.CallOption) (*DeriveAddressResp, error)
+		// 批量生成父地址（私钥不出服务）
+		GenerateParents(ctx context.Context, in *GenerateParentsReq, opts ...grpc.CallOption) (*GenerateParentsResp, error)
+		// 按父地址批量派生子地址（私钥不出服务）
+		DeriveChildren(ctx context.Context, in *DeriveChildrenReq, opts ...grpc.CallOption) (*DeriveChildrenResp, error)
 		// 签名原始交易
 		SignRawTx(ctx context.Context, in *SignRawTxReq, opts ...grpc.CallOption) (*SignRawTxResp, error)
 		// 批量签名
@@ -41,10 +47,16 @@ func NewSign(cli zrpc.Client) Sign {
 	}
 }
 
-// 派生收款地址（内存派生，不落盘私钥）
-func (m *defaultSign) DeriveAddress(ctx context.Context, in *DeriveAddressReq, opts ...grpc.CallOption) (*DeriveAddressResp, error) {
+// 批量生成父地址（私钥不出服务）
+func (m *defaultSign) GenerateParents(ctx context.Context, in *GenerateParentsReq, opts ...grpc.CallOption) (*GenerateParentsResp, error) {
 	client := sign.NewSignClient(m.cli.Conn())
-	return client.DeriveAddress(ctx, in, opts...)
+	return client.GenerateParents(ctx, in, opts...)
+}
+
+// 按父地址批量派生子地址（私钥不出服务）
+func (m *defaultSign) DeriveChildren(ctx context.Context, in *DeriveChildrenReq, opts ...grpc.CallOption) (*DeriveChildrenResp, error) {
+	client := sign.NewSignClient(m.cli.Conn())
+	return client.DeriveChildren(ctx, in, opts...)
 }
 
 // 签名原始交易

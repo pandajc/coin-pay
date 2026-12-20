@@ -23,10 +23,16 @@ func NewSignServer(svcCtx *svc.ServiceContext) *SignServer {
 	}
 }
 
-// 派生收款地址（内存派生，不落盘私钥）
-func (s *SignServer) DeriveAddress(ctx context.Context, in *sign.DeriveAddressReq) (*sign.DeriveAddressResp, error) {
-	l := logic.NewDeriveAddressLogic(ctx, s.svcCtx)
-	return l.DeriveAddress(in)
+// 批量生成父地址（私钥不出服务）
+func (s *SignServer) GenerateParents(ctx context.Context, in *sign.GenerateParentsReq) (*sign.GenerateParentsResp, error) {
+	l := logic.NewGenerateParentsLogic(ctx, s.svcCtx)
+	return l.GenerateParents(in)
+}
+
+// 按父地址批量派生子地址（私钥不出服务）
+func (s *SignServer) DeriveChildren(ctx context.Context, in *sign.DeriveChildrenReq) (*sign.DeriveChildrenResp, error) {
+	l := logic.NewDeriveChildrenLogic(ctx, s.svcCtx)
+	return l.DeriveChildren(in)
 }
 
 // 签名原始交易

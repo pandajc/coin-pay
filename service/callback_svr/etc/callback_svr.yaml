@@ -1,0 +1,31 @@
+Name: callback_svr
+Log:
+  Level: info
+
+PostgresDSN: "host=127.0.0.1 port=5432 user=postgres dbname=cpay_db sslmode=disable TimeZone=Asia/Shanghai"
+
+MQ:
+  Brokers:
+    - 127.0.0.1:9093
+
+HTTPTimeoutMs: 5000
+# 重试间隔序列（秒）：本地测试 5s 打头；生产为 15s→15s→30s→3m→10m→20m→30m×3→60m→3h×3→6h×6
+RetryIntervals:
+  - 5
+  - 5
+  - 15
+  - 15
+  - 30
+  - 180
+  - 600
+  - 1200
+  - 1800
+  - 1800
+  - 1800
+  - 3600
+  - 10800
+  - 10800
+  - 10800
+  - 21600
+  - 21600
+ScanIntervalMs: 1000

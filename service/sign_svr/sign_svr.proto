@@ -1,0 +1,71 @@
+syntax = "proto3";
+
+package sign;
+
+option go_package = "./sign";
+
+// sign_svr：签名机（td_v3 §6.2/6.3 方案 B：BIP39 助记词 + BIP44 全路径派生）
+//   - 助记词 AES-256-GCM 加密存 LevelDB（.data/sign_svr/），父/子私钥全部按需派生、
+//     内存即用即毁，任何私钥都不单独落盘
+//   - 父地址 = m/44'/60'/0'/0/{parent_index}；子地址 = m/44'/60'/0'/0/{parent_index}/{child_index}
+//   - wallet_svr 只经 RPC 批量取父地址/子地址地址（私钥永不出服务），落库并维护
+//     parent_addr ↔ child 映射；签名时按 key_ref=child:{父地址}/{子序号} 请求
+
+// 批量生成父地址（wallet_svr 地址池补给 cron 调用）
+message GenerateParentsReq {
+  int64 chain_id = 1; // 所属链 ID
+  int32 count = 2;    // 本次批量数量
+}
+message ParentKey {
+  string parent_addr = 1; // 父地址（ETH EOA，EIP-55 校验和）
+  int64 seq = 2;          // 全局父序号 = BIP44 地址索引（单调递增，跨批不重复）
+}
+message GenerateParentsResp {
+  repeated ParentKey parents = 1;
+}
+
+// 按父地址批量派生子地址（确定性：同参数重复调用返回相同地址，重试安全）
+message DeriveChildrenReq {
+  string parent_addr = 1; // 父地址
+  int32 count = 2;        // 派生数量（子序号固定从 0 起：0..count-1）
+}
+message ChildKey {
+  string addr = 1;        // 子地址（ETH EOA，EIP-55 校验和）
+  int64 derive_index = 2; // 父内子序号（0..count-1）
+}
+message DeriveChildrenResp {
+  repeated ChildKey children = 1;
+}
+
+// 签名原始交易
+message SignRawTxReq {
+  int64 chain_id = 1;
+  // key_ref 指定用哪把钥匙：
+  //   child:{parent_addr}/{child_index} —— 收款子地址（按助记词内存派生子私钥后签名）
+  //   wallet:sweep / wallet:fee / wallet:cold —— 平台钱包（归集/加油/打款，P1 引导生成）
+  string key_ref = 2;
+  bytes unsigned_tx = 3; // RLP 原始交易（geth types.Transaction 编码）
+}
+message SignRawTxResp {
+  bytes signed_tx = 1; // 签名后 RLP
+  string tx_hash = 2;
+}
+
+// 批量签名
+message SignBatchReq {
+  repeated SignRawTxReq items = 1;
+}
+message SignBatchResp {
+  repeated SignRawTxResp items = 1;
+}
+
+service Sign {
+  // 批量生成父地址（私钥不出服务）
+  rpc GenerateParents(GenerateParentsReq) returns (GenerateParentsResp);
+  // 按父地址批量派生子地址（私钥不出服务）
+  rpc DeriveChildren(DeriveChildrenReq) returns (DeriveChildrenResp);
+  // 签名原始交易
+  rpc SignRawTx(SignRawTxReq) returns (SignRawTxResp);
+  // 批量签名
+  rpc SignBatch(SignBatchReq) returns (SignBatchResp);
+}

@@ -37,6 +37,7 @@ func main() {
 	tables := []string{
 		"merchant_tab",
 		"payments_tab",
+		"addr_parent_tab",
 		"address_pool_tab",
 		"tx_receipt_tab",
 		"callback_log_tab",

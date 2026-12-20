@@ -21,29 +21,29 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// sign_svr：签名机（私钥 LevelDB 加密存储，内存派生/签名后擦除；内网 gRPC，白名单 IP）
-type DeriveAddressReq struct {
+// 批量生成父地址（wallet_svr 地址池补给 cron 调用）
+type GenerateParentsReq struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	SeedSeq       int64                  `protobuf:"varint,1,opt,name=seed_seq,json=seedSeq,proto3" json:"seed_seq,omitempty"`             // 种子序号（多种子自动轮换）；0=当前种子
-	DeriveIndex   int64                  `protobuf:"varint,2,opt,name=derive_index,json=deriveIndex,proto3" json:"derive_index,omitempty"` // m/44'/60'/0'/0/n 的 n
+	ChainId       int64                  `protobuf:"varint,1,opt,name=chain_id,json=chainId,proto3" json:"chain_id,omitempty"` // 所属链 ID
+	Count         int32                  `protobuf:"varint,2,opt,name=count,proto3" json:"count,omitempty"`                    // 本次批量数量
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *DeriveAddressReq) Reset() {
-	*x = DeriveAddressReq{}
+func (x *GenerateParentsReq) Reset() {
+	*x = GenerateParentsReq{}
 	mi := &file_sign_svr_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *DeriveAddressReq) String() string {
+func (x *GenerateParentsReq) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*DeriveAddressReq) ProtoMessage() {}
+func (*GenerateParentsReq) ProtoMessage() {}
 
-func (x *DeriveAddressReq) ProtoReflect() protoreflect.Message {
+func (x *GenerateParentsReq) ProtoReflect() protoreflect.Message {
 	mi := &file_sign_svr_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -55,46 +55,47 @@ func (x *DeriveAddressReq) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DeriveAddressReq.ProtoReflect.Descriptor instead.
-func (*DeriveAddressReq) Descriptor() ([]byte, []int) {
+// Deprecated: Use GenerateParentsReq.ProtoReflect.Descriptor instead.
+func (*GenerateParentsReq) Descriptor() ([]byte, []int) {
 	return file_sign_svr_proto_rawDescGZIP(), []int{0}
 }
 
-func (x *DeriveAddressReq) GetSeedSeq() int64 {
+func (x *GenerateParentsReq) GetChainId() int64 {
 	if x != nil {
-		return x.SeedSeq
+		return x.ChainId
 	}
 	return 0
 }
 
-func (x *DeriveAddressReq) GetDeriveIndex() int64 {
+func (x *GenerateParentsReq) GetCount() int32 {
 	if x != nil {
-		return x.DeriveIndex
+		return x.Count
 	}
 	return 0
 }
 
-type DeriveAddressResp struct {
+type ParentKey struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Addr          string                 `protobuf:"bytes,1,opt,name=addr,proto3" json:"addr,omitempty"`
+	ParentAddr    string                 `protobuf:"bytes,1,opt,name=parent_addr,json=parentAddr,proto3" json:"parent_addr,omitempty"` // 父地址（ETH EOA，EIP-55 校验和）
+	Seq           int64                  `protobuf:"varint,2,opt,name=seq,proto3" json:"seq,omitempty"`                                // 全局父序号 = BIP44 地址索引（单调递增，跨批不重复）
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *DeriveAddressResp) Reset() {
-	*x = DeriveAddressResp{}
+func (x *ParentKey) Reset() {
+	*x = ParentKey{}
 	mi := &file_sign_svr_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *DeriveAddressResp) String() string {
+func (x *ParentKey) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*DeriveAddressResp) ProtoMessage() {}
+func (*ParentKey) ProtoMessage() {}
 
-func (x *DeriveAddressResp) ProtoReflect() protoreflect.Message {
+func (x *ParentKey) ProtoReflect() protoreflect.Message {
 	mi := &file_sign_svr_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -106,30 +107,235 @@ func (x *DeriveAddressResp) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DeriveAddressResp.ProtoReflect.Descriptor instead.
-func (*DeriveAddressResp) Descriptor() ([]byte, []int) {
+// Deprecated: Use ParentKey.ProtoReflect.Descriptor instead.
+func (*ParentKey) Descriptor() ([]byte, []int) {
 	return file_sign_svr_proto_rawDescGZIP(), []int{1}
 }
 
-func (x *DeriveAddressResp) GetAddr() string {
+func (x *ParentKey) GetParentAddr() string {
+	if x != nil {
+		return x.ParentAddr
+	}
+	return ""
+}
+
+func (x *ParentKey) GetSeq() int64 {
+	if x != nil {
+		return x.Seq
+	}
+	return 0
+}
+
+type GenerateParentsResp struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Parents       []*ParentKey           `protobuf:"bytes,1,rep,name=parents,proto3" json:"parents,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GenerateParentsResp) Reset() {
+	*x = GenerateParentsResp{}
+	mi := &file_sign_svr_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GenerateParentsResp) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GenerateParentsResp) ProtoMessage() {}
+
+func (x *GenerateParentsResp) ProtoReflect() protoreflect.Message {
+	mi := &file_sign_svr_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GenerateParentsResp.ProtoReflect.Descriptor instead.
+func (*GenerateParentsResp) Descriptor() ([]byte, []int) {
+	return file_sign_svr_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *GenerateParentsResp) GetParents() []*ParentKey {
+	if x != nil {
+		return x.Parents
+	}
+	return nil
+}
+
+// 按父地址批量派生子地址（确定性：同参数重复调用返回相同地址，重试安全）
+type DeriveChildrenReq struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ParentAddr    string                 `protobuf:"bytes,1,opt,name=parent_addr,json=parentAddr,proto3" json:"parent_addr,omitempty"` // 父地址
+	Count         int32                  `protobuf:"varint,2,opt,name=count,proto3" json:"count,omitempty"`                            // 派生数量（子序号固定从 0 起：0..count-1）
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeriveChildrenReq) Reset() {
+	*x = DeriveChildrenReq{}
+	mi := &file_sign_svr_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeriveChildrenReq) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeriveChildrenReq) ProtoMessage() {}
+
+func (x *DeriveChildrenReq) ProtoReflect() protoreflect.Message {
+	mi := &file_sign_svr_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeriveChildrenReq.ProtoReflect.Descriptor instead.
+func (*DeriveChildrenReq) Descriptor() ([]byte, []int) {
+	return file_sign_svr_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *DeriveChildrenReq) GetParentAddr() string {
+	if x != nil {
+		return x.ParentAddr
+	}
+	return ""
+}
+
+func (x *DeriveChildrenReq) GetCount() int32 {
+	if x != nil {
+		return x.Count
+	}
+	return 0
+}
+
+type ChildKey struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Addr          string                 `protobuf:"bytes,1,opt,name=addr,proto3" json:"addr,omitempty"`                                   // 子地址（ETH EOA，EIP-55 校验和）
+	DeriveIndex   int64                  `protobuf:"varint,2,opt,name=derive_index,json=deriveIndex,proto3" json:"derive_index,omitempty"` // 父内子序号（0..count-1）
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ChildKey) Reset() {
+	*x = ChildKey{}
+	mi := &file_sign_svr_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChildKey) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChildKey) ProtoMessage() {}
+
+func (x *ChildKey) ProtoReflect() protoreflect.Message {
+	mi := &file_sign_svr_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChildKey.ProtoReflect.Descriptor instead.
+func (*ChildKey) Descriptor() ([]byte, []int) {
+	return file_sign_svr_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *ChildKey) GetAddr() string {
 	if x != nil {
 		return x.Addr
 	}
 	return ""
 }
 
-type SignRawTxReq struct {
+func (x *ChildKey) GetDeriveIndex() int64 {
+	if x != nil {
+		return x.DeriveIndex
+	}
+	return 0
+}
+
+type DeriveChildrenResp struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	ChainId       int64                  `protobuf:"varint,1,opt,name=chain_id,json=chainId,proto3" json:"chain_id,omitempty"`
-	KeyRef        string                 `protobuf:"bytes,2,opt,name=key_ref,json=keyRef,proto3" json:"key_ref,omitempty"`             // hd:{seed}:{index} / wallet:sweep / wallet:fee / wallet:operator / wallet:cold
-	UnsignedTx    []byte                 `protobuf:"bytes,3,opt,name=unsigned_tx,json=unsignedTx,proto3" json:"unsigned_tx,omitempty"` // RLP 原始交易
+	Children      []*ChildKey            `protobuf:"bytes,1,rep,name=children,proto3" json:"children,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeriveChildrenResp) Reset() {
+	*x = DeriveChildrenResp{}
+	mi := &file_sign_svr_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeriveChildrenResp) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeriveChildrenResp) ProtoMessage() {}
+
+func (x *DeriveChildrenResp) ProtoReflect() protoreflect.Message {
+	mi := &file_sign_svr_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeriveChildrenResp.ProtoReflect.Descriptor instead.
+func (*DeriveChildrenResp) Descriptor() ([]byte, []int) {
+	return file_sign_svr_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *DeriveChildrenResp) GetChildren() []*ChildKey {
+	if x != nil {
+		return x.Children
+	}
+	return nil
+}
+
+// 签名原始交易
+type SignRawTxReq struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	ChainId int64                  `protobuf:"varint,1,opt,name=chain_id,json=chainId,proto3" json:"chain_id,omitempty"`
+	// key_ref 指定用哪把钥匙：
+	//
+	//	child:{parent_addr}/{child_index} —— 收款子地址（按助记词内存派生子私钥后签名）
+	//	wallet:sweep / wallet:fee / wallet:cold —— 平台钱包（归集/加油/打款，P1 引导生成）
+	KeyRef        string `protobuf:"bytes,2,opt,name=key_ref,json=keyRef,proto3" json:"key_ref,omitempty"`
+	UnsignedTx    []byte `protobuf:"bytes,3,opt,name=unsigned_tx,json=unsignedTx,proto3" json:"unsigned_tx,omitempty"` // RLP 原始交易（geth types.Transaction 编码）
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SignRawTxReq) Reset() {
 	*x = SignRawTxReq{}
-	mi := &file_sign_svr_proto_msgTypes[2]
+	mi := &file_sign_svr_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -141,7 +347,7 @@ func (x *SignRawTxReq) String() string {
 func (*SignRawTxReq) ProtoMessage() {}
 
 func (x *SignRawTxReq) ProtoReflect() protoreflect.Message {
-	mi := &file_sign_svr_proto_msgTypes[2]
+	mi := &file_sign_svr_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -154,7 +360,7 @@ func (x *SignRawTxReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignRawTxReq.ProtoReflect.Descriptor instead.
 func (*SignRawTxReq) Descriptor() ([]byte, []int) {
-	return file_sign_svr_proto_rawDescGZIP(), []int{2}
+	return file_sign_svr_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *SignRawTxReq) GetChainId() int64 {
@@ -180,7 +386,7 @@ func (x *SignRawTxReq) GetUnsignedTx() []byte {
 
 type SignRawTxResp struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	SignedTx      []byte                 `protobuf:"bytes,1,opt,name=signed_tx,json=signedTx,proto3" json:"signed_tx,omitempty"`
+	SignedTx      []byte                 `protobuf:"bytes,1,opt,name=signed_tx,json=signedTx,proto3" json:"signed_tx,omitempty"` // 签名后 RLP
 	TxHash        string                 `protobuf:"bytes,2,opt,name=tx_hash,json=txHash,proto3" json:"tx_hash,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -188,7 +394,7 @@ type SignRawTxResp struct {
 
 func (x *SignRawTxResp) Reset() {
 	*x = SignRawTxResp{}
-	mi := &file_sign_svr_proto_msgTypes[3]
+	mi := &file_sign_svr_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -200,7 +406,7 @@ func (x *SignRawTxResp) String() string {
 func (*SignRawTxResp) ProtoMessage() {}
 
 func (x *SignRawTxResp) ProtoReflect() protoreflect.Message {
-	mi := &file_sign_svr_proto_msgTypes[3]
+	mi := &file_sign_svr_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -213,7 +419,7 @@ func (x *SignRawTxResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignRawTxResp.ProtoReflect.Descriptor instead.
 func (*SignRawTxResp) Descriptor() ([]byte, []int) {
-	return file_sign_svr_proto_rawDescGZIP(), []int{3}
+	return file_sign_svr_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *SignRawTxResp) GetSignedTx() []byte {
@@ -230,6 +436,7 @@ func (x *SignRawTxResp) GetTxHash() string {
 	return ""
 }
 
+// 批量签名
 type SignBatchReq struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Items         []*SignRawTxReq        `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
@@ -239,7 +446,7 @@ type SignBatchReq struct {
 
 func (x *SignBatchReq) Reset() {
 	*x = SignBatchReq{}
-	mi := &file_sign_svr_proto_msgTypes[4]
+	mi := &file_sign_svr_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -251,7 +458,7 @@ func (x *SignBatchReq) String() string {
 func (*SignBatchReq) ProtoMessage() {}
 
 func (x *SignBatchReq) ProtoReflect() protoreflect.Message {
-	mi := &file_sign_svr_proto_msgTypes[4]
+	mi := &file_sign_svr_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -264,7 +471,7 @@ func (x *SignBatchReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignBatchReq.ProtoReflect.Descriptor instead.
 func (*SignBatchReq) Descriptor() ([]byte, []int) {
-	return file_sign_svr_proto_rawDescGZIP(), []int{4}
+	return file_sign_svr_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *SignBatchReq) GetItems() []*SignRawTxReq {
@@ -283,7 +490,7 @@ type SignBatchResp struct {
 
 func (x *SignBatchResp) Reset() {
 	*x = SignBatchResp{}
-	mi := &file_sign_svr_proto_msgTypes[5]
+	mi := &file_sign_svr_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -295,7 +502,7 @@ func (x *SignBatchResp) String() string {
 func (*SignBatchResp) ProtoMessage() {}
 
 func (x *SignBatchResp) ProtoReflect() protoreflect.Message {
-	mi := &file_sign_svr_proto_msgTypes[5]
+	mi := &file_sign_svr_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -308,7 +515,7 @@ func (x *SignBatchResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignBatchResp.ProtoReflect.Descriptor instead.
 func (*SignBatchResp) Descriptor() ([]byte, []int) {
-	return file_sign_svr_proto_rawDescGZIP(), []int{5}
+	return file_sign_svr_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *SignBatchResp) GetItems() []*SignRawTxResp {
@@ -322,12 +529,25 @@ var File_sign_svr_proto protoreflect.FileDescriptor
 
 const file_sign_svr_proto_rawDesc = "" +
 	"\n" +
-	"\x0esign_svr.proto\x12\x04sign\"P\n" +
-	"\x10DeriveAddressReq\x12\x19\n" +
-	"\bseed_seq\x18\x01 \x01(\x03R\aseedSeq\x12!\n" +
-	"\fderive_index\x18\x02 \x01(\x03R\vderiveIndex\"'\n" +
-	"\x11DeriveAddressResp\x12\x12\n" +
-	"\x04addr\x18\x01 \x01(\tR\x04addr\"c\n" +
+	"\x0esign_svr.proto\x12\x04sign\"E\n" +
+	"\x12GenerateParentsReq\x12\x19\n" +
+	"\bchain_id\x18\x01 \x01(\x03R\achainId\x12\x14\n" +
+	"\x05count\x18\x02 \x01(\x05R\x05count\">\n" +
+	"\tParentKey\x12\x1f\n" +
+	"\vparent_addr\x18\x01 \x01(\tR\n" +
+	"parentAddr\x12\x10\n" +
+	"\x03seq\x18\x02 \x01(\x03R\x03seq\"@\n" +
+	"\x13GenerateParentsResp\x12)\n" +
+	"\aparents\x18\x01 \x03(\v2\x0f.sign.ParentKeyR\aparents\"J\n" +
+	"\x11DeriveChildrenReq\x12\x1f\n" +
+	"\vparent_addr\x18\x01 \x01(\tR\n" +
+	"parentAddr\x12\x14\n" +
+	"\x05count\x18\x02 \x01(\x05R\x05count\"A\n" +
+	"\bChildKey\x12\x12\n" +
+	"\x04addr\x18\x01 \x01(\tR\x04addr\x12!\n" +
+	"\fderive_index\x18\x02 \x01(\x03R\vderiveIndex\"@\n" +
+	"\x12DeriveChildrenResp\x12*\n" +
+	"\bchildren\x18\x01 \x03(\v2\x0e.sign.ChildKeyR\bchildren\"c\n" +
 	"\fSignRawTxReq\x12\x19\n" +
 	"\bchain_id\x18\x01 \x01(\x03R\achainId\x12\x17\n" +
 	"\akey_ref\x18\x02 \x01(\tR\x06keyRef\x12\x1f\n" +
@@ -339,9 +559,10 @@ const file_sign_svr_proto_rawDesc = "" +
 	"\fSignBatchReq\x12(\n" +
 	"\x05items\x18\x01 \x03(\v2\x12.sign.SignRawTxReqR\x05items\":\n" +
 	"\rSignBatchResp\x12)\n" +
-	"\x05items\x18\x01 \x03(\v2\x13.sign.SignRawTxRespR\x05items2\xb4\x01\n" +
-	"\x04Sign\x12@\n" +
-	"\rDeriveAddress\x12\x16.sign.DeriveAddressReq\x1a\x17.sign.DeriveAddressResp\x124\n" +
+	"\x05items\x18\x01 \x03(\v2\x13.sign.SignRawTxRespR\x05items2\xff\x01\n" +
+	"\x04Sign\x12F\n" +
+	"\x0fGenerateParents\x12\x18.sign.GenerateParentsReq\x1a\x19.sign.GenerateParentsResp\x12C\n" +
+	"\x0eDeriveChildren\x12\x17.sign.DeriveChildrenReq\x1a\x18.sign.DeriveChildrenResp\x124\n" +
 	"\tSignRawTx\x12\x12.sign.SignRawTxReq\x1a\x13.sign.SignRawTxResp\x124\n" +
 	"\tSignBatch\x12\x12.sign.SignBatchReq\x1a\x13.sign.SignBatchRespB\bZ\x06./signb\x06proto3"
 
@@ -357,29 +578,37 @@ func file_sign_svr_proto_rawDescGZIP() []byte {
 	return file_sign_svr_proto_rawDescData
 }
 
-var file_sign_svr_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_sign_svr_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_sign_svr_proto_goTypes = []any{
-	(*DeriveAddressReq)(nil),  // 0: sign.DeriveAddressReq
-	(*DeriveAddressResp)(nil), // 1: sign.DeriveAddressResp
-	(*SignRawTxReq)(nil),      // 2: sign.SignRawTxReq
-	(*SignRawTxResp)(nil),     // 3: sign.SignRawTxResp
-	(*SignBatchReq)(nil),      // 4: sign.SignBatchReq
-	(*SignBatchResp)(nil),     // 5: sign.SignBatchResp
+	(*GenerateParentsReq)(nil),  // 0: sign.GenerateParentsReq
+	(*ParentKey)(nil),           // 1: sign.ParentKey
+	(*GenerateParentsResp)(nil), // 2: sign.GenerateParentsResp
+	(*DeriveChildrenReq)(nil),   // 3: sign.DeriveChildrenReq
+	(*ChildKey)(nil),            // 4: sign.ChildKey
+	(*DeriveChildrenResp)(nil),  // 5: sign.DeriveChildrenResp
+	(*SignRawTxReq)(nil),        // 6: sign.SignRawTxReq
+	(*SignRawTxResp)(nil),       // 7: sign.SignRawTxResp
+	(*SignBatchReq)(nil),        // 8: sign.SignBatchReq
+	(*SignBatchResp)(nil),       // 9: sign.SignBatchResp
 }
 var file_sign_svr_proto_depIdxs = []int32{
-	2, // 0: sign.SignBatchReq.items:type_name -> sign.SignRawTxReq
-	3, // 1: sign.SignBatchResp.items:type_name -> sign.SignRawTxResp
-	0, // 2: sign.Sign.DeriveAddress:input_type -> sign.DeriveAddressReq
-	2, // 3: sign.Sign.SignRawTx:input_type -> sign.SignRawTxReq
-	4, // 4: sign.Sign.SignBatch:input_type -> sign.SignBatchReq
-	1, // 5: sign.Sign.DeriveAddress:output_type -> sign.DeriveAddressResp
-	3, // 6: sign.Sign.SignRawTx:output_type -> sign.SignRawTxResp
-	5, // 7: sign.Sign.SignBatch:output_type -> sign.SignBatchResp
-	5, // [5:8] is the sub-list for method output_type
-	2, // [2:5] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	1, // 0: sign.GenerateParentsResp.parents:type_name -> sign.ParentKey
+	4, // 1: sign.DeriveChildrenResp.children:type_name -> sign.ChildKey
+	6, // 2: sign.SignBatchReq.items:type_name -> sign.SignRawTxReq
+	7, // 3: sign.SignBatchResp.items:type_name -> sign.SignRawTxResp
+	0, // 4: sign.Sign.GenerateParents:input_type -> sign.GenerateParentsReq
+	3, // 5: sign.Sign.DeriveChildren:input_type -> sign.DeriveChildrenReq
+	6, // 6: sign.Sign.SignRawTx:input_type -> sign.SignRawTxReq
+	8, // 7: sign.Sign.SignBatch:input_type -> sign.SignBatchReq
+	2, // 8: sign.Sign.GenerateParents:output_type -> sign.GenerateParentsResp
+	5, // 9: sign.Sign.DeriveChildren:output_type -> sign.DeriveChildrenResp
+	7, // 10: sign.Sign.SignRawTx:output_type -> sign.SignRawTxResp
+	9, // 11: sign.Sign.SignBatch:output_type -> sign.SignBatchResp
+	8, // [8:12] is the sub-list for method output_type
+	4, // [4:8] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_sign_svr_proto_init() }
@@ -393,7 +622,7 @@ func file_sign_svr_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_sign_svr_proto_rawDesc), len(file_sign_svr_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   6,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

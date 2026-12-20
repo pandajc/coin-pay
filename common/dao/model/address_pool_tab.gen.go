@@ -25,6 +25,7 @@ type AddressPoolTab struct {
 	LastBalanceAt *time.Time `gorm:"column:last_balance_at" json:"last_balance_at"`
 	CreatedAt     time.Time  `gorm:"column:created_at;not null;default:now()" json:"created_at"`
 	UpdatedAt     time.Time  `gorm:"column:updated_at;not null;default:now()" json:"updated_at"`
+	ParentAddr    string     `gorm:"column:parent_addr;not null" json:"parent_addr"`
 }
 
 // TableName AddressPoolTab's table name

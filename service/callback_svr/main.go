@@ -1,24 +1,77 @@
-// callback_svr：回调投递 worker（纯 worker，不监听端口；编号预留 :8086）
-// 职责（td_v3 §9）：消费 Kafka payment.confirmed → callback_log_tab(PENDING)
-//   → 按 merchantId 独立并发池 + per-merchant 熔断投递 → 2xx 成功 / 退避重试(cpay:delay:*) / 死信
+// callback_svr：回调投递 worker（td_v3 §7.2）
+// 消费 Kafka payment.confirmed → callback_log_tab（幂等）→ 签名 POST 商家端点
+//   → 2xx SUCCESS / 退避重试（DB 扫描 next_retry_at）/ 死信 DEAD
 package main
 
 import (
+	"context"
+	"flag"
+	"fmt"
 	"time"
 
+	"coin-pay/common/mq"
+	"coin-pay/service/callback_svr/internal/config"
+	"coin-pay/service/callback_svr/internal/deliver"
+	"coin-pay/service/callback_svr/internal/svc"
+
+	"github.com/zeromicro/go-zero/core/conf"
 	"github.com/zeromicro/go-zero/core/logx"
 )
 
+var configFile = flag.String("f", "etc/callback_svr.yaml", "the config file")
+
 func main() {
-	logx.Info("callback_svr worker starting")
+	flag.Parse()
 
-	// TODO: 启动恢复——扫描 callback_log_tab IN (PENDING, FAILED) 按 next_retry_at 重建投递
-	// TODO: Kafka 消费组订阅 payment.confirmed（handler 成功才 commit）
-	ticker := time.NewTicker(5 * time.Second)
-	defer ticker.Stop()
+	var c config.Config
+	conf.MustLoad(*configFile, &c)
+	if c.Log.Level != "" || c.Log.Encoding != "" {
+		logx.MustSetup(c.Log)
+	}
 
-	for range ticker.C {
-		// TODO: cpay:delay:payment.confirmed 到期扫描（Lua 原子取出 → 回投 topic）
-		logx.Debug("callback dispatch tick")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+		svcCtx, err := svc.NewServiceContext(context.Background(), c)
+	if err != nil {
+		logx.Errorf("init service context: %v", err)
+		return
+	}
+	d := deliver.New(svcCtx)
+
+	// 启动恢复：立即驱动一轮未完成的 PENDING/FAILED（td_v3 §9.7）
+	if n, err := d.ScanDue(ctx); err == nil {
+		logx.Infof("recovery: drove %d deliveries", n)
+	} else {
+		logx.Errorf("recovery scan: %v", err)
+	}
+
+	// 重试/恢复扫描器
+	go func() {
+		interval := time.Duration(c.ScanIntervalMs) * time.Millisecond
+		if interval <= 0 {
+			interval = time.Second
+		}
+		t := time.NewTicker(interval)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				n, err := d.ScanDue(ctx)
+				if err != nil {
+					logx.Errorf("retry scan: %v", err)
+				} else if n > 0 {
+					logx.Infof("retry scan delivered %d", n)
+				}
+			}
+		}
+	}()
+
+	fmt.Printf("callback_svr consuming %s (brokers=%v)...\n", mq.TopicPaymentConfirmed, c.MQ.Brokers)
+	// 阻塞消费（at-least-once：handler 成功才 commit）
+	if err := svcCtx.Broker.Subscribe(ctx, mq.TopicPaymentConfirmed, "callback-svr", d.HandleEvent); err != nil {
+		logx.Errorf("subscribe: %v", err)
 	}
 }

@@ -19,17 +19,20 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	Sign_DeriveAddress_FullMethodName = "/sign.Sign/DeriveAddress"
-	Sign_SignRawTx_FullMethodName     = "/sign.Sign/SignRawTx"
-	Sign_SignBatch_FullMethodName     = "/sign.Sign/SignBatch"
+	Sign_GenerateParents_FullMethodName = "/sign.Sign/GenerateParents"
+	Sign_DeriveChildren_FullMethodName  = "/sign.Sign/DeriveChildren"
+	Sign_SignRawTx_FullMethodName       = "/sign.Sign/SignRawTx"
+	Sign_SignBatch_FullMethodName       = "/sign.Sign/SignBatch"
 )
 
 // SignClient is the client API for Sign service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type SignClient interface {
-	// 派生收款地址（内存派生，不落盘私钥）
-	DeriveAddress(ctx context.Context, in *DeriveAddressReq, opts ...grpc.CallOption) (*DeriveAddressResp, error)
+	// 批量生成父地址（私钥不出服务）
+	GenerateParents(ctx context.Context, in *GenerateParentsReq, opts ...grpc.CallOption) (*GenerateParentsResp, error)
+	// 按父地址批量派生子地址（私钥不出服务）
+	DeriveChildren(ctx context.Context, in *DeriveChildrenReq, opts ...grpc.CallOption) (*DeriveChildrenResp, error)
 	// 签名原始交易
 	SignRawTx(ctx context.Context, in *SignRawTxReq, opts ...grpc.CallOption) (*SignRawTxResp, error)
 	// 批量签名
@@ -44,10 +47,20 @@ func NewSignClient(cc grpc.ClientConnInterface) SignClient {
 	return &signClient{cc}
 }
 
-func (c *signClient) DeriveAddress(ctx context.Context, in *DeriveAddressReq, opts ...grpc.CallOption) (*DeriveAddressResp, error) {
+func (c *signClient) GenerateParents(ctx context.Context, in *GenerateParentsReq, opts ...grpc.CallOption) (*GenerateParentsResp, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(DeriveAddressResp)
-	err := c.cc.Invoke(ctx, Sign_DeriveAddress_FullMethodName, in, out, cOpts...)
+	out := new(GenerateParentsResp)
+	err := c.cc.Invoke(ctx, Sign_GenerateParents_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *signClient) DeriveChildren(ctx context.Context, in *DeriveChildrenReq, opts ...grpc.CallOption) (*DeriveChildrenResp, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeriveChildrenResp)
+	err := c.cc.Invoke(ctx, Sign_DeriveChildren_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -78,8 +91,10 @@ func (c *signClient) SignBatch(ctx context.Context, in *SignBatchReq, opts ...gr
 // All implementations must embed UnimplementedSignServer
 // for forward compatibility.
 type SignServer interface {
-	// 派生收款地址（内存派生，不落盘私钥）
-	DeriveAddress(context.Context, *DeriveAddressReq) (*DeriveAddressResp, error)
+	// 批量生成父地址（私钥不出服务）
+	GenerateParents(context.Context, *GenerateParentsReq) (*GenerateParentsResp, error)
+	// 按父地址批量派生子地址（私钥不出服务）
+	DeriveChildren(context.Context, *DeriveChildrenReq) (*DeriveChildrenResp, error)
 	// 签名原始交易
 	SignRawTx(context.Context, *SignRawTxReq) (*SignRawTxResp, error)
 	// 批量签名
@@ -94,8 +109,11 @@ type SignServer interface {
 // pointer dereference when methods are called.
 type UnimplementedSignServer struct{}
 
-func (UnimplementedSignServer) DeriveAddress(context.Context, *DeriveAddressReq) (*DeriveAddressResp, error) {
-	return nil, status.Error(codes.Unimplemented, "method DeriveAddress not implemented")
+func (UnimplementedSignServer) GenerateParents(context.Context, *GenerateParentsReq) (*GenerateParentsResp, error) {
+	return nil, status.Error(codes.Unimplemented, "method GenerateParents not implemented")
+}
+func (UnimplementedSignServer) DeriveChildren(context.Context, *DeriveChildrenReq) (*DeriveChildrenResp, error) {
+	return nil, status.Error(codes.Unimplemented, "method DeriveChildren not implemented")
 }
 func (UnimplementedSignServer) SignRawTx(context.Context, *SignRawTxReq) (*SignRawTxResp, error) {
 	return nil, status.Error(codes.Unimplemented, "method SignRawTx not implemented")
@@ -124,20 +142,38 @@ func RegisterSignServer(s grpc.ServiceRegistrar, srv SignServer) {
 	s.RegisterService(&Sign_ServiceDesc, srv)
 }
 
-func _Sign_DeriveAddress_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(DeriveAddressReq)
+func _Sign_GenerateParents_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GenerateParentsReq)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(SignServer).DeriveAddress(ctx, in)
+		return srv.(SignServer).GenerateParents(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: Sign_DeriveAddress_FullMethodName,
+		FullMethod: Sign_GenerateParents_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(SignServer).DeriveAddress(ctx, req.(*DeriveAddressReq))
+		return srv.(SignServer).GenerateParents(ctx, req.(*GenerateParentsReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Sign_DeriveChildren_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeriveChildrenReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SignServer).DeriveChildren(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Sign_DeriveChildren_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SignServer).DeriveChildren(ctx, req.(*DeriveChildrenReq))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -186,8 +222,12 @@ var Sign_ServiceDesc = grpc.ServiceDesc{
 	HandlerType: (*SignServer)(nil),
 	Methods: []grpc.MethodDesc{
 		{
-			MethodName: "DeriveAddress",
-			Handler:    _Sign_DeriveAddress_Handler,
+			MethodName: "GenerateParents",
+			Handler:    _Sign_GenerateParents_Handler,
+		},
+		{
+			MethodName: "DeriveChildren",
+			Handler:    _Sign_DeriveChildren_Handler,
 		},
 		{
 			MethodName: "SignRawTx",

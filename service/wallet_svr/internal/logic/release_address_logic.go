@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 
+	"coin-pay/common/dao/model"
 	"coin-pay/service/wallet_svr/internal/svc"
 	"coin-pay/service/wallet_svr/wallet"
 
@@ -29,13 +30,13 @@ func NewReleaseAddressLogic(ctx context.Context, svcCtx *svc.ServiceContext) *Re
 }
 
 func (l *ReleaseAddressLogic) ReleaseAddress(in *wallet.ReleaseAddressReq) (*wallet.ReleaseAddressResp, error) {
-	res := l.svcCtx.DB.WithContext(l.ctx).Exec(
-		`UPDATE address_pool_tab
-		    SET status = 1, bound_pay_id = '', updated_at = now()
-		  WHERE id = $1 AND bound_pay_id = $2 AND status = 2`,
-		in.AddressId, in.PayId)
-	if res.Error != nil {
-		return nil, res.Error
+	res, err := l.svcCtx.Query.AddressPoolTab.WithContext(l.ctx).
+		Where(l.svcCtx.Query.AddressPoolTab.ID.Eq(in.AddressId),
+			l.svcCtx.Query.AddressPoolTab.BoundPayID.Eq(in.PayId),
+			l.svcCtx.Query.AddressPoolTab.Status.Eq(2)).
+		Updates(model.AddressPoolTab{Status: 1, BoundPayID: ""})
+	if err != nil {
+		return nil, err
 	}
 	if res.RowsAffected == 0 {
 		return nil, errors.New("address not BOUND to this pay_id (already released?)")

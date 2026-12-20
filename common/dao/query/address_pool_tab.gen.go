@@ -40,6 +40,7 @@ func newAddressPoolTab(db *gorm.DB, opts ...gen.DOOption) addressPoolTab {
 	_addressPoolTab.LastBalanceAt = field.NewTime(tableName, "last_balance_at")
 	_addressPoolTab.CreatedAt = field.NewTime(tableName, "created_at")
 	_addressPoolTab.UpdatedAt = field.NewTime(tableName, "updated_at")
+	_addressPoolTab.ParentAddr = field.NewString(tableName, "parent_addr")
 
 	_addressPoolTab.fillFieldMap()
 
@@ -63,6 +64,7 @@ type addressPoolTab struct {
 	LastBalanceAt field.Time
 	CreatedAt     field.Time
 	UpdatedAt     field.Time
+	ParentAddr    field.String
 
 	fieldMap map[string]field.Expr
 }
@@ -92,6 +94,7 @@ func (a *addressPoolTab) updateTableName(table string) *addressPoolTab {
 	a.LastBalanceAt = field.NewTime(table, "last_balance_at")
 	a.CreatedAt = field.NewTime(table, "created_at")
 	a.UpdatedAt = field.NewTime(table, "updated_at")
+	a.ParentAddr = field.NewString(table, "parent_addr")
 
 	a.fillFieldMap()
 
@@ -120,7 +123,7 @@ func (a *addressPoolTab) GetFieldByName(fieldName string) (field.OrderExpr, bool
 }
 
 func (a *addressPoolTab) fillFieldMap() {
-	a.fieldMap = make(map[string]field.Expr, 13)
+	a.fieldMap = make(map[string]field.Expr, 14)
 	a.fieldMap["id"] = a.ID
 	a.fieldMap["chain_id"] = a.ChainID
 	a.fieldMap["derive_index"] = a.DeriveIndex
@@ -134,6 +137,7 @@ func (a *addressPoolTab) fillFieldMap() {
 	a.fieldMap["last_balance_at"] = a.LastBalanceAt
 	a.fieldMap["created_at"] = a.CreatedAt
 	a.fieldMap["updated_at"] = a.UpdatedAt
+	a.fieldMap["parent_addr"] = a.ParentAddr
 }
 
 func (a addressPoolTab) clone(db *gorm.DB) addressPoolTab {

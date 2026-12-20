@@ -1,7 +1,9 @@
 // 下单主流程集成测试（td_v3 §10/§11）
 //
 // 前置：api_svr(:8081)、order_svr(:8082)、wallet_svr(:8083) 已启动；
-//       merchant_app(:8089) 可选——未启动时相关用例自动 t.Skip。
+//
+//	merchant_app(:8089) 可选——未启动时相关用例自动 t.Skip。
+//
 // 运行：go test ./deploy/e2e/ -v
 //
 // 注意：本测试只走 HTTP 接口断言，不直接读写数据库（数据核对走 dbx，见 td_v3 工具约定）。
@@ -10,8 +12,9 @@ package e2e
 import (
 	"bytes"
 	"encoding/json"
-	"io"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"strings"
 	"testing"
@@ -80,6 +83,15 @@ func hmacCreatePayment(t *testing.T, orderNo, amount string) paymentResp {
 	var bare paymentResp
 	_ = json.Unmarshal(raw, &bare)
 	return bare
+}
+
+func kafkaUp() bool {
+	c, err := net.DialTimeout("tcp", "127.0.0.1:9093", time.Second)
+	if err != nil {
+		return false
+	}
+	_ = c.Close()
+	return true
 }
 
 func TestCreatePaymentAndIdempotent(t *testing.T) {
@@ -179,4 +191,66 @@ func TestMerchantAppOrderFlow(t *testing.T) {
 	}
 	t.Logf("商户下单主流程通过: order_no=%s pay_id=%s cashier=%s",
 		order.OrderNo, order.PayID, order.CashierURL)
+}
+
+// TestMockCallbackFullFlow 下单 → mock 链上确认（order_svr 延迟 5s）→ Kafka
+//
+//	→ callback_svr 签名回调 → merchant_app 验签 → 订单 PAID
+//
+// 依赖：api/order/wallet/callback 四服务 + merchant_app 全部启动
+func TestMockCallbackFullFlow(t *testing.T) {
+	if !kafkaUp() {
+		t.Skip("Kafka(127.0.0.1:9093) 未启动：mock 回调链路依赖 Kafka，跳过")
+	}
+	res, err := http.Get(merchantApp + "/api/products")
+	if err != nil {
+		t.Skipf("merchant_app 未启动: %v", err)
+	}
+	var products []struct {
+		ID    int64  `json:"id"`
+		Title string `json:"title"`
+	}
+	_ = json.NewDecoder(res.Body).Decode(&products)
+	res.Body.Close()
+	if len(products) == 0 {
+		t.Fatal("商品列表为空")
+	}
+
+	body := fmt.Sprintf(`{"productId":%d}`, products[0].ID)
+	res2, err := http.Post(merchantApp+"/api/orders", "application/json", strings.NewReader(body))
+	if err != nil {
+		t.Skipf("merchant_app 未启动: %v", err)
+	}
+	defer res2.Body.Close()
+	if res2.StatusCode != http.StatusOK {
+		t.Fatalf("下单: HTTP %d", res2.StatusCode)
+	}
+	var order struct {
+		OrderNo string `json:"order_no"`
+		PayID   string `json:"pay_id"`
+	}
+	if err := json.NewDecoder(res2.Body).Decode(&order); err != nil {
+		t.Fatalf("order decode: %v", err)
+	}
+
+	// mock 确认延迟 5s + 回调即时：40s 内订单应变 PAID
+	deadline := time.Now().Add(40 * time.Second)
+	for time.Now().Before(deadline) {
+		time.Sleep(2 * time.Second)
+		res3, err := http.Get(merchantApp + "/api/orders/" + order.OrderNo)
+		if err != nil {
+			continue
+		}
+		var st struct {
+			OrderStatus string `json:"order_status"`
+			PayStatus   string `json:"pay_status"`
+		}
+		_ = json.NewDecoder(res3.Body).Decode(&st)
+		res3.Body.Close()
+		if st.OrderStatus == "PAID" {
+			t.Logf("全链路闭环通过: order_no=%s pay_id=%s pay_status=%s", order.OrderNo, order.PayID, st.PayStatus)
+			return
+		}
+	}
+	t.Fatal("40s 内订单未变 PAID（检查 order_svr mock / Kafka / callback_svr / merchant_app 验签）")
 }

@@ -5,6 +5,8 @@ package logic
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"math/rand"
@@ -12,6 +14,7 @@ import (
 	"time"
 
 	"coin-pay/common/dao/model"
+	"coin-pay/common/mq"
 	"coin-pay/service/order_svr/internal/svc"
 	"coin-pay/service/order_svr/order"
 	wallet "coin-pay/service/wallet_svr/wallet"
@@ -122,7 +125,67 @@ func (l *CreatePaymentLogic) CreatePayment(in *order.CreatePaymentReq) (*order.C
 
 	logx.Infof("payment created: pay_id=%s merchant=%d addr=%s expire=%s",
 		row.PayID, row.MerchantID, row.DepositAddr, fmtTimePtr(row.ExpireAt))
+
+	// 开发期 mock：延迟 N 秒假装链上确认（goroutine，不阻塞下单）。
+	// 真实实现为 chain_svr 扫链 → UpdatePaymentStatus → 发 payment.confirmed（td_v3 §7.2）
+	if l.svcCtx.Config.MockChain {
+		go l.mockConfirm(row.PayID, in.Amount, in.ChainId)
+	}
+
 	return toCreateResp(row), nil
+}
+
+// mockConfirm 延迟模拟链上确认：状态推到 CONFIRMED（fake tx_hash）→ 发 Kafka payment.confirmed。
+// 仅内存调度：进程重启会丢失未触发的 mock 确认（开发行为，可接受）
+func (l *CreatePaymentLogic) mockConfirm(payID, amount string, chainID int64) {
+	delay := time.Duration(l.svcCtx.Config.MockConfirmAfterSeconds) * time.Second
+	if delay <= 0 {
+		delay = 5 * time.Second
+	}
+	time.Sleep(delay)
+
+	ctx := context.Background()
+	// fake tx hash：sha256(payID) 的 64 位 hex
+	sum := sha256.Sum256([]byte("mocktx:" + payID))
+	txHash := "0x" + hex.EncodeToString(sum[:])
+
+	ul := NewUpdatePaymentStatusLogic(ctx, l.svcCtx)
+	if _, err := ul.UpdatePaymentStatus(&order.UpdatePaymentStatusReq{
+		PayId:         payID,
+		ToStatus:      "CONFIRMED",
+		TxHash:        txHash,
+		PaidAmount:    amount,
+		Confirmations: 6,
+	}); err != nil {
+		logx.Errorf("mock confirm %s: %v", payID, err)
+		return
+	}
+
+	evt, err := mq.NewEvent(mq.TopicPaymentConfirmed, payID, map[string]any{
+		"pay_id":       payID,
+		"tx_hash":      txHash,
+		"amount":       amount,
+		"chain_id":     chainID,
+		"confirmed_at": time.Now().Format(time.RFC3339),
+	})
+	if err != nil {
+		logx.Errorf("mock event %s: %v", payID, err)
+		return
+	}
+	// Kafka 未起时事件会丢（mock 一次性 fire）：3 次重试兜底，仍失败则放弃
+	var pubErr error
+	for i := 0; i < 3; i++ {
+		if pubErr = l.svcCtx.Broker.Publish(ctx, mq.TopicPaymentConfirmed, evt); pubErr == nil {
+			break
+		}
+		logx.Errorf("mock publish %s (attempt %d): %v", payID, i+1, pubErr)
+		time.Sleep(2 * time.Second)
+	}
+	if pubErr != nil {
+		logx.Errorf("mock publish %s 最终失败（事件丢弃）: %v", payID, pubErr)
+		return
+	}
+	logx.Infof("mock confirmed & published: pay_id=%s tx=%s", payID, txHash)
 }
 
 func toCreateResp(p *model.PaymentsTab) *order.CreatePaymentResp {

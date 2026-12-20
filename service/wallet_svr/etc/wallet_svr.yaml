@@ -2,3 +2,23 @@ Name: wallet_svr
 ListenOn: 0.0.0.0:8083
 
 PostgresDSN: "host=127.0.0.1 port=5432 user=postgres dbname=cpay_db sslmode=disable TimeZone=Asia/Shanghai"
+
+# sign_svr 直连（内网；父地址生成/子地址签名，私钥永不出 sign_svr）
+SignRpc:
+  Endpoints:
+    - 127.0.0.1:8084
+  Timeout: 3000
+
+# Kafka（发 cpay.wallet.address.created）
+MQ:
+  Brokers:
+    - 127.0.0.1:9093
+
+# 地址池自动补给（全部可配；括号内为生产建议值）
+Derive:
+  CheckIntervalMs: 60000   # 定时检查周期：本地每分钟（生产 5~10 分钟）
+  MinAvailable: 70         # FREE ≤ 触发阈值（本机种子 66 个，>66 才能触发一轮观察；生产 5）
+  ParentBatchSize: 2       # 每次批量申请父地址数量（生产 10~50）
+  ChildrenPerParent: 5     # 每个父地址派生子地址数量（生产可上千）
+  Chains:
+    - 31337
