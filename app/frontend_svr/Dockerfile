@@ -1,8 +1,14 @@
-# 收银台前端：纯静态，nginx:alpine 直接托管
-FROM nginx:alpine
+# 收银台前端：Vite 构建静态产物 → nginx:alpine 托管（端口 8088）
+FROM node:24-alpine AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY . .
+RUN npm run build
 
+FROM nginx:alpine
 COPY nginx.conf /etc/nginx/conf.d/default.conf
-COPY index.html app.js style.css /var/www/html/
+COPY --from=build /app/dist /var/www/html
 
 EXPOSE 8088
 

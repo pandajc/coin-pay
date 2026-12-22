@@ -1,0 +1,36 @@
+Name: chain_svr
+Log:
+  Level: info
+
+PostgresDSN: "host=127.0.0.1 port=5432 user=postgres dbname=cpay_db sslmode=disable TimeZone=Asia/Shanghai"
+
+MQ:
+  Brokers:
+    - 127.0.0.1:9093
+
+SignRpc:
+  Endpoints:
+    - 127.0.0.1:8084
+  Timeout: 3000
+
+# EVM 链（anvil docker compose，宿主端口 8546）
+Chain:
+  RpcURL: "http://127.0.0.1:8546"
+  ChainID: 31337
+  Confirmations: 0
+  BatchSweepAddr: "0x5FbDB2315678afecb367f032d93F642f64180aa3"       # ← forge script 部署产物填这里
+  TokenAddrs:
+    - "0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0"
+    - "0xDc64a140Aa3E981100a9becA4E685f962f0cF6C9"           # ← MockERC20 部署产物填这里
+
+Scan:
+  IntervalMs: 3000
+  StartBlock: 0
+  MaxRangeBlocks: 5000
+
+Sweep:
+  IntervalMs: 10000
+  VaultMinAmount: "0"                  # 段2 入库阈值（0=关闭；开启需配套冷钱包 gas 注资运营流程）
+  FuelPerAddr: "0.01"                  # 每地址加油 0.01 native（decimal 人类可读口径）
+  FuelMinNative: "0.001"
+  ReuseCooldownMinutes: 5

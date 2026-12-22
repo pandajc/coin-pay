@@ -13,6 +13,7 @@ import (
 	"coin-pay/service/sign_svr/sign"
 
 	"github.com/ethereum/go-ethereum/core/types"
+	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/zeromicro/go-zero/core/logx"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -45,13 +46,46 @@ func (l *SignRawTxLogic) SignRawTx(in *sign.SignRawTxReq) (*sign.SignRawTxResp, 
 	switch {
 	case strings.HasPrefix(ref, "child:"):
 		return l.signForChild(in, ref)
-	case ref == "wallet:sweep" || ref == "wallet:fee" || ref == "wallet:operator" || ref == "wallet:cold":
-		return nil, status.Errorf(codes.Unimplemented,
-			"platform wallet %s not bootstrapped yet (P1 归集/结算接入时生成)", ref)
+	case strings.HasPrefix(ref, "wallet:"):
+		return l.signForPlatformWallet(in, strings.TrimPrefix(ref, "wallet:"))
 	default:
 		return nil, status.Errorf(codes.InvalidArgument,
 			"bad key_ref %q (want child:{parent_addr}/{index} or wallet:*)", ref)
 	}
+}
+
+// signForPlatformWallet 平台钱包签名（sweep/fee/operator/cold；私钥按需解密即用即毁）
+func (l *SignRawTxLogic) signForPlatformWallet(in *sign.SignRawTxReq, ref string) (*sign.SignRawTxResp, error) {
+	rec, err := l.svcCtx.Keys.GetWallet(ref)
+	if err != nil {
+		if err == keystore.ErrNotFound {
+			return nil, status.Errorf(codes.NotFound, "platform wallet %s not bootstrapped", ref)
+		}
+		return nil, status.Errorf(codes.Internal, "load wallet: %v", err)
+	}
+	priv, err := crypto.ToECDSA(rec.Priv)
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "restore wallet key: %v", err)
+	}
+
+	var tx types.Transaction
+	if err := tx.UnmarshalBinary(in.UnsignedTx); err != nil {
+		return nil, status.Errorf(codes.InvalidArgument, "decode unsigned tx: %v", err)
+	}
+	signer := types.LatestSignerForChainID(new(big.Int).SetInt64(in.ChainId))
+	signed, err := types.SignTx(&tx, signer, priv)
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "sign tx: %v", err)
+	}
+	raw, err := signed.MarshalBinary()
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "encode signed tx: %v", err)
+	}
+
+	l.svcCtx.Keys.Audit("sign_wallet", "wallet:"+ref,
+		fmt.Sprintf("addr=%s chain=%d tx=%s", rec.Addr, in.ChainId, signed.Hash().Hex()))
+	l.Infof("signed via wallet:%s (%s, chain=%d, tx=%s)", ref, rec.Addr, in.ChainId, signed.Hash().Hex())
+	return &sign.SignRawTxResp{SignedTx: raw, TxHash: signed.Hash().Hex()}, nil
 }
 
 func (l *SignRawTxLogic) signForChild(in *sign.SignRawTxReq, ref string) (*sign.SignRawTxResp, error) {
@@ -75,10 +109,16 @@ func (l *SignRawTxLogic) signForChild(in *sign.SignRawTxReq, ref string) (*sign.
 		return nil, status.Errorf(codes.Internal, "load parent entry: %v", err)
 	}
 
-	// 子私钥按需派生（内存即用即毁，不落盘不打日志）
-	mnemonic, err := l.svcCtx.Keys.CurrentMnemonic()
+	// 子私钥按需派生（内存即用即毁，不落盘不打日志）；按父地址登记的种子派生（轮换兼容）
+	mnemonic, err := l.svcCtx.Keys.MnemonicBySeq(parent.SeedSeq)
 	if err != nil {
-		return nil, status.Errorf(codes.Internal, "load mnemonic: %v", err)
+		// 旧数据无 seed_seq（SeedSeq=0）→ 当前种子
+		if parent.SeedSeq != 0 {
+			return nil, status.Errorf(codes.Internal, "load seed %d: %v", parent.SeedSeq, err)
+		}
+		if mnemonic, err = l.svcCtx.Keys.CurrentMnemonic(); err != nil {
+			return nil, status.Errorf(codes.Internal, "load mnemonic: %v", err)
+		}
 	}
 	master, err := hdwallet.MasterKey(mnemonic)
 	if err != nil {

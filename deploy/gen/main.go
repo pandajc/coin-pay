@@ -48,6 +48,9 @@ func main() {
 		"ledger_entry_tab",
 		"settlement_batch_tab",
 		"payout_task_tab",
+		"sweep_tx_tab",
+		"chain_checkpoint_tab",
+		"token_meta_tab",
 	}
 	models := make([]interface{}, 0, len(tables))
 	for _, t := range tables {

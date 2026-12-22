@@ -6,6 +6,7 @@ package payment
 import (
 	"context"
 
+	"coin-pay/service/api_svr/internal/deps"
 	"coin-pay/service/api_svr/internal/svc"
 	"coin-pay/service/api_svr/internal/types"
 	order "coin-pay/service/order_svr/order"
@@ -17,19 +18,21 @@ type GetPaymentLogic struct {
 	logx.Logger
 	ctx    context.Context
 	svcCtx *svc.ServiceContext
+	deps   *deps.Deps
 }
 
 // 商家查询支付单
-func NewGetPaymentLogic(ctx context.Context, svcCtx *svc.ServiceContext) *GetPaymentLogic {
+func NewGetPaymentLogic(ctx context.Context, svcCtx *svc.ServiceContext, deps *deps.Deps) *GetPaymentLogic {
 	return &GetPaymentLogic{
 		Logger: logx.WithContext(ctx),
 		ctx:    ctx,
 		svcCtx: svcCtx,
+		deps:   deps,
 	}
 }
 
 func (l *GetPaymentLogic) GetPayment(req *types.GetPaymentReq) (resp *types.PaymentResp, err error) {
-	p, err := l.svcCtx.Order.GetPayment(l.ctx, &order.GetPaymentReq{PayId: req.PayId})
+	p, err := l.deps.Order.GetPayment(l.ctx, &order.GetPaymentReq{PayId: req.PayId})
 	if err != nil {
 		return nil, err
 	}

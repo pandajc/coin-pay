@@ -26,6 +26,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/syndtr/goleveldb/leveldb"
 	"github.com/tyler-smith/go-bip39"
 	"github.com/zeromicro/go-zero/core/logx"
@@ -42,6 +43,7 @@ type ParentEntry struct {
 	Addr    string `json:"addr"`     // 父地址
 	Index   uint32 `json:"index"`    // BIP44 地址索引 m/44'/60'/0'/0/{index}
 	ChainID int64  `json:"chain_id"` // 生成时归属链
+	SeedSeq int64  `json:"seed_seq"` // 生成时所在种子（多种子轮换后按此种子派生补签）
 }
 
 // ErrNotFound 键不存在
@@ -83,6 +85,69 @@ func Open(dir, secretKey string) (*Store, error) {
 		s.parentIdx.Store(binary.BigEndian.Uint64(raw))
 	}
 	return s, nil
+}
+
+// CurrentMnemonicWithSeq 当前助记词 + 种子序号（登记到 ParentEntry 供轮换后补签）
+func (s *Store) CurrentMnemonicWithSeq() (int64, string, error) {
+	// 无种子时自动引导（GenerateParents 直调场景）
+	if raw, gErr := s.db.Get([]byte("meta:seed:current"), nil); gErr != nil || len(raw) != 8 {
+		if _, bErr := s.CurrentMnemonic(); bErr != nil {
+			return 0, "", bErr
+		}
+	}
+	raw, err := s.db.Get([]byte("meta:seed:current"), nil)
+	if err != nil {
+		return 0, "", err
+	}
+	if len(raw) != 8 {
+		return 0, "", errors.New("keystore: bad current seed meta")
+	}
+	seq := int64(binary.BigEndian.Uint64(raw))
+	rec, err := s.getSeed(seq)
+	if err != nil {
+		return 0, "", err
+	}
+	return seq, rec.Mnemonic, nil
+}
+
+// ShouldRotate 当前种子派生地址数达阈值（多种子自动轮换，td_v3 §6.2）
+func (s *Store) ShouldRotate(threshold int64) bool {
+	if threshold <= 0 {
+		return false
+	}
+	return int64(s.parentIdx.Load()) >= threshold
+}
+
+// RotateSeed 生成新种子并切换（旧种子保留用于旧地址补签）
+func (s *Store) RotateSeed() (string, error) {
+	mnemonic, err := bip39Generate()
+	if err != nil {
+		return "", err
+	}
+	seq, err := s.nextSeedSeq()
+	if err != nil {
+		return "", err
+	}
+	if err := s.putSeed(seq, &SeedRecord{Mnemonic: mnemonic, CreatedAt: time.Now()}); err != nil {
+		return "", err
+	}
+	var cur [8]byte
+	binary.BigEndian.PutUint64(cur[:], uint64(seq))
+	if err := s.db.Put([]byte("meta:seed:current"), cur[:], nil); err != nil {
+		return "", err
+	}
+	s.Audit("rotate_seed", fmt.Sprintf("seed:%d", seq), "种子轮换")
+	logx.Infof("[sign_svr] 种子已轮换 → seed:%d", seq)
+	return mnemonic, nil
+}
+
+// MnemonicBySeq 指定种子序号的助记词（旧地址补签用）
+func (s *Store) MnemonicBySeq(seq int64) (string, error) {
+	rec, err := s.getSeed(seq)
+	if err != nil {
+		return "", err
+	}
+	return rec.Mnemonic, nil
 }
 
 // CurrentMnemonic 取当前助记词；首次调用自动生成（td_v3 "sign_svr init" 自动引导）
@@ -222,6 +287,116 @@ func (s *Store) GetParent(addr string) (*ParentEntry, error) {
 		return nil, fmt.Errorf("keystore: unmarshal parent: %w", err)
 	}
 	return &e, nil
+}
+
+// WalletRecord 平台钱包记录（sweep/fee/cold/operator；整条 JSON 加密落盘）
+type WalletRecord struct {
+	Addr string `json:"addr"` // ETH EOA 地址
+	Priv []byte `json:"priv"` // 32B 原始私钥（不出本库）
+}
+
+// WalletRefs 平台钱包 key_ref 全集
+var WalletRefs = []string{"sweep", "fee", "operator", "cold"}
+
+// WalletKey LevelDB key：wallet:{ref}
+func WalletKey(ref string) []byte {
+	return []byte("wallet:" + ref)
+}
+
+// EnsureWallet 取平台钱包：优先导入私钥（ImportedPriv，本地 anvil 预置地址），
+// 未导入则随机生成（启动引导；地址后续配置到合约/对账）
+func (s *Store) EnsureWallet(ref string, importedPriv []byte) (*WalletRecord, error) {
+	if importedPriv != nil {
+		return s.importWallet(ref, importedPriv)
+	}
+	if rec, err := s.GetWallet(ref); err == nil {
+		return rec, nil
+	} else if !errors.Is(err, ErrNotFound) {
+		return nil, err
+	}
+	priv, err := crypto.GenerateKey()
+	if err != nil {
+		return nil, fmt.Errorf("keystore: generate wallet %s: %w", ref, err)
+	}
+	rec := &WalletRecord{
+		Addr: crypto.PubkeyToAddress(priv.PublicKey).Hex(),
+		Priv: crypto.FromECDSA(priv),
+	}
+	plain, err := json.Marshal(rec)
+	if err != nil {
+		return nil, err
+	}
+	sealed, err := s.encrypt(plain)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.db.Put(WalletKey(ref), sealed, nil); err != nil {
+		return nil, fmt.Errorf("keystore: put wallet %s: %w", ref, err)
+	}
+	s.Audit("bootstrap_wallet", "wallet:"+ref, rec.Addr)
+	return rec, nil
+}
+
+// importWallet 导入（配置注入的本地 anvil 预置私钥）；已存在同钥则跳过
+func (s *Store) importWallet(ref string, privBytes []byte) (*WalletRecord, error) {
+	if existing, err := s.GetWallet(ref); err == nil {
+		if hexEq(existing.Priv, privBytes) {
+			return existing, nil
+		}
+		logx.Errorf("[sign_svr] wallet:%s 已存在且与导入私钥不一致，保留原值（请核对 .data 目录）", ref)
+		return existing, nil
+	}
+	priv, err := crypto.ToECDSA(privBytes)
+	if err != nil {
+		return nil, fmt.Errorf("keystore: import wallet %s: %w", ref, err)
+	}
+	rec := &WalletRecord{
+		Addr: crypto.PubkeyToAddress(priv.PublicKey).Hex(),
+		Priv: crypto.FromECDSA(priv),
+	}
+	plain, _ := json.Marshal(rec)
+	sealed, err := s.encrypt(plain)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.db.Put(WalletKey(ref), sealed, nil); err != nil {
+		return nil, err
+	}
+	s.Audit("import_wallet", "wallet:"+ref, rec.Addr)
+	logx.Infof("[sign_svr] wallet:%s 已导入（%s）", ref, rec.Addr)
+	return rec, nil
+}
+
+func hexEq(a, b []byte) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// GetWallet 读平台钱包（仅 sign_svr 内部签名路径使用）
+func (s *Store) GetWallet(ref string) (*WalletRecord, error) {
+	sealed, err := s.db.Get(WalletKey(ref), nil)
+	if errors.Is(err, leveldb.ErrNotFound) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("keystore: get wallet: %w", err)
+	}
+	plain, err := s.decrypt(sealed)
+	if err != nil {
+		return nil, err
+	}
+	var rec WalletRecord
+	if err := json.Unmarshal(plain, &rec); err != nil {
+		return nil, fmt.Errorf("keystore: unmarshal wallet: %w", err)
+	}
+	return &rec, nil
 }
 
 // Audit 追加审计事件（不含任何密钥材料）

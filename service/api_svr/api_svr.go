@@ -9,8 +9,8 @@ import (
 	"fmt"
 
 	"coin-pay/service/api_svr/internal/config"
+	"coin-pay/service/api_svr/internal/di"
 	"coin-pay/service/api_svr/internal/handler"
-	"coin-pay/service/api_svr/internal/svc"
 
 	"github.com/zeromicro/go-zero/core/conf"
 	"github.com/zeromicro/go-zero/core/logx"
@@ -33,12 +33,16 @@ func main() {
 	server := rest.MustNewServer(c.RestConf, opts...)
 	defer server.Stop()
 
-	svcCtx, err := svc.NewServiceContext(context.Background(), c)
+	svcCtx, err := di.NewServiceContext(context.Background(), c)
+	d, dErr := di.NewDeps(context.Background(), c, svcCtx.DB)
+	if dErr != nil {
+		panic(dErr)
+	}
 	if err != nil {
 		logx.Errorf("init service context: %v", err)
 		return
 	}
-	handler.RegisterHandlers(server, svcCtx)
+	handler.RegisterHandlers(server, svcCtx, d)
 
 	fmt.Printf("Starting server at %s:%d...\n", c.Host, c.Port)
 	server.Start()

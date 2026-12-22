@@ -88,10 +88,8 @@ cmd_start() {
   done
 
   # 4. 前端
-  echo "==> frontend_svr (python3 静态托管 :$FRONTEND_PORT)"
-  setsid nohup python3 -m http.server "$FRONTEND_PORT" --directory "$ROOT/app/frontend_svr" \
-    >>"$LOG_DIR/frontend_svr.log" 2>&1 &
-  echo $! >"$PID_DIR/frontend_svr.pid"
+  echo "==> frontend_svr (vite dev :$FRONTEND_PORT，React+RainbowKit，/api 代理到 api_svr)"
+  ( cd "$ROOT/app/frontend_svr" && setsid nohup npm run dev >>"$LOG_DIR/frontend_svr.log" 2>&1 & echo $! >"$PID_DIR/frontend_svr.pid" )
 
   echo "==> merchant_app (next dev :$MERCHANT_PORT)"
   ( cd app/merchant_app && setsid nohup npm run dev >>"$LOG_DIR/merchant_app.log" 2>&1 & echo $! >"$PID_DIR/merchant_app.pid" )

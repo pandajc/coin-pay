@@ -37,6 +37,14 @@ message DeriveChildrenResp {
   repeated ChildKey children = 1;
 }
 
+// 查询平台钱包地址（无敏感材料；wallet_svr/部署脚本据此配置合约授权与资金流转）
+message GetWalletAddressReq {
+  string key_ref = 1; // wallet:sweep / wallet:fee / wallet:operator / wallet:cold
+}
+message GetWalletAddressResp {
+  string addr = 1;
+}
+
 // 签名原始交易
 message SignRawTxReq {
   int64 chain_id = 1;
@@ -64,6 +72,8 @@ service Sign {
   rpc GenerateParents(GenerateParentsReq) returns (GenerateParentsResp);
   // 按父地址批量派生子地址（私钥不出服务）
   rpc DeriveChildren(DeriveChildrenReq) returns (DeriveChildrenResp);
+  // 查询平台钱包地址（启动引导时不存在则生成）
+  rpc GetWalletAddress(GetWalletAddressReq) returns (GetWalletAddressResp);
   // 签名原始交易
   rpc SignRawTx(SignRawTxReq) returns (SignRawTxResp);
   // 批量签名

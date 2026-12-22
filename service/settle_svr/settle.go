@@ -7,8 +7,8 @@ import (
 
 	"coin-pay/service/settle_svr/internal/config"
 	"coin-pay/service/settle_svr/internal/cron"
+	"coin-pay/service/settle_svr/internal/di"
 	"coin-pay/service/settle_svr/internal/server"
-	"coin-pay/service/settle_svr/internal/svc"
 	"coin-pay/service/settle_svr/settle"
 
 	"github.com/zeromicro/go-zero/core/conf"
@@ -26,16 +26,25 @@ func main() {
 
 	var c config.Config
 	conf.MustLoad(*configFile, &c)
-		svcCtx, err := svc.NewServiceContext(context.Background(), c)
+	svcCtx, err := di.NewServiceContext(context.Background(), c)
 	if err != nil {
 		logx.Errorf("init service context: %v", err)
 		return
 	}
+	query := di.NewQuery(svcCtx.DB)
+	repos := di.NewRepos(svcCtx.DB, query)
+	d, err := di.NewDeps(context.Background(), c, svcCtx.DB, query, repos)
+	if err != nil {
+		logx.Errorf("init deps: %v", err)
+		return
+	}
 
-	go cron.Start() // 定时任务（过期扫描/归集轮/打款执行等，见 internal/cron）
+	cronCtx, cronCancel := context.WithCancel(context.Background())
+	defer cronCancel()
+	go cron.Start(cronCtx, svcCtx, d) // 打款执行 + 每日对账
 
 	s := zrpc.MustNewServer(c.RpcServerConf, func(grpcServer *grpc.Server) {
-		settle.RegisterSettleServer(grpcServer, server.NewSettleServer(svcCtx))
+		settle.RegisterSettleServer(grpcServer, server.NewSettleServer(svcCtx, d))
 
 		if c.Mode == service.DevMode || c.Mode == service.TestMode {
 			reflection.Register(grpcServer)

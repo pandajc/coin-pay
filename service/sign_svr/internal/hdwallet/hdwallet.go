@@ -1,8 +1,10 @@
 // Package hdwallet BIP39 助记词 + BIP44 路径派生（方案 B：派生全部收归 sign_svr）
 //
 // 路径约定（与主流 HD 钱包一致的 BIP44，多一层子地址延伸）：
+//
 //	父地址 = m/44'/60'/0'/0/{parent_index}          （标准 BIP44 external 地址）
 //	子地址 = m/44'/60'/0'/0/{parent_index}/{child_index}
+//
 // 前 3 段硬化（'），parent/child 段非硬化；index 全程确定性派生，重复调用结果恒定。
 // 私钥只从助记词按需派生（内存即用即毁），不单独落盘。
 package hdwallet

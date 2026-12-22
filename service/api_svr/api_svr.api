@@ -23,6 +23,14 @@ type (
 	GetPaymentReq {
 		PayId string `path:"payId"`
 	}
+	CancelPaymentReq {
+		PayId string `path:"payId"`
+	}
+	CancelPaymentResp {
+		Ok     bool   `json:"ok"`
+		PayId  string `json:"pay_id"`
+		Status string `json:"status"` // CANCELED
+	}
 	PaymentResp {
 		PayId           string `json:"pay_id"`
 		Status          string `json:"status"`
@@ -99,6 +107,10 @@ service api_svr {
 	@doc "商家查询支付单"
 	@handler GetPayment
 	get /payments/:payId (GetPaymentReq) returns (PaymentResp)
+
+	@doc "商家取消支付单（仅 WAITING_PAYMENT 可取消；取消后地址进入复用冷却）"
+	@handler CancelPayment
+	post /payments/:payId/cancel (CancelPaymentReq) returns (CancelPaymentResp)
 }
 
 @server (

@@ -19,10 +19,11 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	Sign_GenerateParents_FullMethodName = "/sign.Sign/GenerateParents"
-	Sign_DeriveChildren_FullMethodName  = "/sign.Sign/DeriveChildren"
-	Sign_SignRawTx_FullMethodName       = "/sign.Sign/SignRawTx"
-	Sign_SignBatch_FullMethodName       = "/sign.Sign/SignBatch"
+	Sign_GenerateParents_FullMethodName  = "/sign.Sign/GenerateParents"
+	Sign_DeriveChildren_FullMethodName   = "/sign.Sign/DeriveChildren"
+	Sign_GetWalletAddress_FullMethodName = "/sign.Sign/GetWalletAddress"
+	Sign_SignRawTx_FullMethodName        = "/sign.Sign/SignRawTx"
+	Sign_SignBatch_FullMethodName        = "/sign.Sign/SignBatch"
 )
 
 // SignClient is the client API for Sign service.
@@ -33,6 +34,8 @@ type SignClient interface {
 	GenerateParents(ctx context.Context, in *GenerateParentsReq, opts ...grpc.CallOption) (*GenerateParentsResp, error)
 	// 按父地址批量派生子地址（私钥不出服务）
 	DeriveChildren(ctx context.Context, in *DeriveChildrenReq, opts ...grpc.CallOption) (*DeriveChildrenResp, error)
+	// 查询平台钱包地址（启动引导时不存在则生成）
+	GetWalletAddress(ctx context.Context, in *GetWalletAddressReq, opts ...grpc.CallOption) (*GetWalletAddressResp, error)
 	// 签名原始交易
 	SignRawTx(ctx context.Context, in *SignRawTxReq, opts ...grpc.CallOption) (*SignRawTxResp, error)
 	// 批量签名
@@ -67,6 +70,16 @@ func (c *signClient) DeriveChildren(ctx context.Context, in *DeriveChildrenReq, 
 	return out, nil
 }
 
+func (c *signClient) GetWalletAddress(ctx context.Context, in *GetWalletAddressReq, opts ...grpc.CallOption) (*GetWalletAddressResp, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetWalletAddressResp)
+	err := c.cc.Invoke(ctx, Sign_GetWalletAddress_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *signClient) SignRawTx(ctx context.Context, in *SignRawTxReq, opts ...grpc.CallOption) (*SignRawTxResp, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(SignRawTxResp)
@@ -95,6 +108,8 @@ type SignServer interface {
 	GenerateParents(context.Context, *GenerateParentsReq) (*GenerateParentsResp, error)
 	// 按父地址批量派生子地址（私钥不出服务）
 	DeriveChildren(context.Context, *DeriveChildrenReq) (*DeriveChildrenResp, error)
+	// 查询平台钱包地址（启动引导时不存在则生成）
+	GetWalletAddress(context.Context, *GetWalletAddressReq) (*GetWalletAddressResp, error)
 	// 签名原始交易
 	SignRawTx(context.Context, *SignRawTxReq) (*SignRawTxResp, error)
 	// 批量签名
@@ -114,6 +129,9 @@ func (UnimplementedSignServer) GenerateParents(context.Context, *GenerateParents
 }
 func (UnimplementedSignServer) DeriveChildren(context.Context, *DeriveChildrenReq) (*DeriveChildrenResp, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeriveChildren not implemented")
+}
+func (UnimplementedSignServer) GetWalletAddress(context.Context, *GetWalletAddressReq) (*GetWalletAddressResp, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetWalletAddress not implemented")
 }
 func (UnimplementedSignServer) SignRawTx(context.Context, *SignRawTxReq) (*SignRawTxResp, error) {
 	return nil, status.Error(codes.Unimplemented, "method SignRawTx not implemented")
@@ -178,6 +196,24 @@ func _Sign_DeriveChildren_Handler(srv interface{}, ctx context.Context, dec func
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Sign_GetWalletAddress_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetWalletAddressReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SignServer).GetWalletAddress(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Sign_GetWalletAddress_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SignServer).GetWalletAddress(ctx, req.(*GetWalletAddressReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Sign_SignRawTx_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(SignRawTxReq)
 	if err := dec(in); err != nil {
@@ -228,6 +264,10 @@ var Sign_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeriveChildren",
 			Handler:    _Sign_DeriveChildren_Handler,
+		},
+		{
+			MethodName: "GetWalletAddress",
+			Handler:    _Sign_GetWalletAddress_Handler,
 		},
 		{
 			MethodName: "SignRawTx",

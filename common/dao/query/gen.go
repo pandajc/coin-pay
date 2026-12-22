@@ -21,6 +21,7 @@ func Use(db *gorm.DB, opts ...gen.DOOption) *Query {
 		AddrParentTab:      newAddrParentTab(db, opts...),
 		AddressPoolTab:     newAddressPoolTab(db, opts...),
 		CallbackLogTab:     newCallbackLogTab(db, opts...),
+		ChainCheckpointTab: newChainCheckpointTab(db, opts...),
 		FuelTaskTab:        newFuelTaskTab(db, opts...),
 		LedgerAccountTab:   newLedgerAccountTab(db, opts...),
 		LedgerEntryTab:     newLedgerEntryTab(db, opts...),
@@ -29,6 +30,8 @@ func Use(db *gorm.DB, opts ...gen.DOOption) *Query {
 		PayoutTaskTab:      newPayoutTaskTab(db, opts...),
 		SettlementBatchTab: newSettlementBatchTab(db, opts...),
 		SweepTaskTab:       newSweepTaskTab(db, opts...),
+		SweepTxTab:         newSweepTxTab(db, opts...),
+		TokenMetaTab:       newTokenMetaTab(db, opts...),
 		TxReceiptTab:       newTxReceiptTab(db, opts...),
 		VaultTaskTab:       newVaultTaskTab(db, opts...),
 	}
@@ -40,6 +43,7 @@ type Query struct {
 	AddrParentTab      addrParentTab
 	AddressPoolTab     addressPoolTab
 	CallbackLogTab     callbackLogTab
+	ChainCheckpointTab chainCheckpointTab
 	FuelTaskTab        fuelTaskTab
 	LedgerAccountTab   ledgerAccountTab
 	LedgerEntryTab     ledgerEntryTab
@@ -48,6 +52,8 @@ type Query struct {
 	PayoutTaskTab      payoutTaskTab
 	SettlementBatchTab settlementBatchTab
 	SweepTaskTab       sweepTaskTab
+	SweepTxTab         sweepTxTab
+	TokenMetaTab       tokenMetaTab
 	TxReceiptTab       txReceiptTab
 	VaultTaskTab       vaultTaskTab
 }
@@ -60,6 +66,7 @@ func (q *Query) clone(db *gorm.DB) *Query {
 		AddrParentTab:      q.AddrParentTab.clone(db),
 		AddressPoolTab:     q.AddressPoolTab.clone(db),
 		CallbackLogTab:     q.CallbackLogTab.clone(db),
+		ChainCheckpointTab: q.ChainCheckpointTab.clone(db),
 		FuelTaskTab:        q.FuelTaskTab.clone(db),
 		LedgerAccountTab:   q.LedgerAccountTab.clone(db),
 		LedgerEntryTab:     q.LedgerEntryTab.clone(db),
@@ -68,6 +75,8 @@ func (q *Query) clone(db *gorm.DB) *Query {
 		PayoutTaskTab:      q.PayoutTaskTab.clone(db),
 		SettlementBatchTab: q.SettlementBatchTab.clone(db),
 		SweepTaskTab:       q.SweepTaskTab.clone(db),
+		SweepTxTab:         q.SweepTxTab.clone(db),
+		TokenMetaTab:       q.TokenMetaTab.clone(db),
 		TxReceiptTab:       q.TxReceiptTab.clone(db),
 		VaultTaskTab:       q.VaultTaskTab.clone(db),
 	}
@@ -87,6 +96,7 @@ func (q *Query) ReplaceDB(db *gorm.DB) *Query {
 		AddrParentTab:      q.AddrParentTab.replaceDB(db),
 		AddressPoolTab:     q.AddressPoolTab.replaceDB(db),
 		CallbackLogTab:     q.CallbackLogTab.replaceDB(db),
+		ChainCheckpointTab: q.ChainCheckpointTab.replaceDB(db),
 		FuelTaskTab:        q.FuelTaskTab.replaceDB(db),
 		LedgerAccountTab:   q.LedgerAccountTab.replaceDB(db),
 		LedgerEntryTab:     q.LedgerEntryTab.replaceDB(db),
@@ -95,6 +105,8 @@ func (q *Query) ReplaceDB(db *gorm.DB) *Query {
 		PayoutTaskTab:      q.PayoutTaskTab.replaceDB(db),
 		SettlementBatchTab: q.SettlementBatchTab.replaceDB(db),
 		SweepTaskTab:       q.SweepTaskTab.replaceDB(db),
+		SweepTxTab:         q.SweepTxTab.replaceDB(db),
+		TokenMetaTab:       q.TokenMetaTab.replaceDB(db),
 		TxReceiptTab:       q.TxReceiptTab.replaceDB(db),
 		VaultTaskTab:       q.VaultTaskTab.replaceDB(db),
 	}
@@ -104,6 +116,7 @@ type queryCtx struct {
 	AddrParentTab      *addrParentTabDo
 	AddressPoolTab     *addressPoolTabDo
 	CallbackLogTab     *callbackLogTabDo
+	ChainCheckpointTab *chainCheckpointTabDo
 	FuelTaskTab        *fuelTaskTabDo
 	LedgerAccountTab   *ledgerAccountTabDo
 	LedgerEntryTab     *ledgerEntryTabDo
@@ -112,6 +125,8 @@ type queryCtx struct {
 	PayoutTaskTab      *payoutTaskTabDo
 	SettlementBatchTab *settlementBatchTabDo
 	SweepTaskTab       *sweepTaskTabDo
+	SweepTxTab         *sweepTxTabDo
+	TokenMetaTab       *tokenMetaTabDo
 	TxReceiptTab       *txReceiptTabDo
 	VaultTaskTab       *vaultTaskTabDo
 }
@@ -121,6 +136,7 @@ func (q *Query) WithContext(ctx context.Context) *queryCtx {
 		AddrParentTab:      q.AddrParentTab.WithContext(ctx),
 		AddressPoolTab:     q.AddressPoolTab.WithContext(ctx),
 		CallbackLogTab:     q.CallbackLogTab.WithContext(ctx),
+		ChainCheckpointTab: q.ChainCheckpointTab.WithContext(ctx),
 		FuelTaskTab:        q.FuelTaskTab.WithContext(ctx),
 		LedgerAccountTab:   q.LedgerAccountTab.WithContext(ctx),
 		LedgerEntryTab:     q.LedgerEntryTab.WithContext(ctx),
@@ -129,6 +145,8 @@ func (q *Query) WithContext(ctx context.Context) *queryCtx {
 		PayoutTaskTab:      q.PayoutTaskTab.WithContext(ctx),
 		SettlementBatchTab: q.SettlementBatchTab.WithContext(ctx),
 		SweepTaskTab:       q.SweepTaskTab.WithContext(ctx),
+		SweepTxTab:         q.SweepTxTab.WithContext(ctx),
+		TokenMetaTab:       q.TokenMetaTab.WithContext(ctx),
 		TxReceiptTab:       q.TxReceiptTab.WithContext(ctx),
 		VaultTaskTab:       q.VaultTaskTab.WithContext(ctx),
 	}

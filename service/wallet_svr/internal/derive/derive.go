@@ -1,12 +1,13 @@
 // Package derive 地址池自动补给（方案 B：派生全部收归 sign_svr）
 //
 // wallet_svr 永不参与任何密钥运算：
-//   1. sign_svr.GenerateParents —— 批量生成父地址（BIP44 m/44'/60'/0'/0/i，助记词在 sign_svr）
-//   2. sign_svr.DeriveChildren —— 按父地址批量派生子地址（…/{i}/{k}，确定性，重试安全）
-//   wallet 只落库父/子地址并建立映射（addr_parent_tab / address_pool_tab.parent_addr）。
+//  1. sign_svr.GenerateParents —— 批量生成父地址（BIP44 m/44'/60'/0'/0/i，助记词在 sign_svr）
+//  2. sign_svr.DeriveChildren —— 按父地址批量派生子地址（…/{i}/{k}，确定性，重试安全）
+//     wallet 只落库父/子地址并建立映射（addr_parent_tab / address_pool_tab.parent_addr）。
 //
 // 触发：cron 定时检查 FREE 水位（CheckIntervalMs，本地 1 分钟）；
-//       AcquireAddress 池耗尽时同步兜底触发一次。
+//
+//	AcquireAddress 池耗尽时同步兜底触发一次。
 package derive
 
 import (
@@ -26,8 +27,8 @@ import (
 
 // AddressCreatedPayload wallet.address.created 事件负载（chain_svr 布隆增量消费，P2）
 type AddressCreatedPayload struct {
-	BatchNo  string                `json:"batch_no"`
-	ChainID  int64                 `json:"chain_id"`
+	BatchNo  string                 `json:"batch_no"`
+	ChainID  int64                  `json:"chain_id"`
 	Parents  []AddressCreatedParent `json:"parents"`
 	Children []AddressCreatedChild  `json:"children"`
 }

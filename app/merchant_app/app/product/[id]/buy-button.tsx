@@ -38,11 +38,24 @@ export function BuyButton({ productId }: { productId: number }) {
       <button
         onClick={buy}
         disabled={busy}
-        className="bg-emerald-600 text-white px-6 py-2 rounded-lg disabled:opacity-50"
+        className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:from-indigo-400 hover:to-violet-400 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:min-w-48"
       >
-        {busy ? "创建订单中…" : "立即购买"}
+        {busy && (
+          <svg viewBox="0 0 24 24" fill="none" className="h-4 w-4 animate-spin" aria-hidden="true">
+            <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" className="opacity-25" />
+            <path d="M22 12a10 10 0 0 1-10 10" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
+          </svg>
+        )}
+        {busy ? "Creating order…" : "Buy now"}
       </button>
-      {error && <p className="text-red-600 mt-2 text-sm">{error}</p>}
+      <p className="mt-2 text-xs text-slate-400">
+        You&apos;ll be redirected to checkout to complete payment
+      </p>
+      {error && (
+        <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600 ring-1 ring-red-200">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

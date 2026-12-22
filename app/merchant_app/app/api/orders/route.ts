@@ -45,9 +45,12 @@ export async function POST(req: Request) {
   // 3. 调网关建支付单；失败则本地订单关闭并返回 502（主流程不掩盖失败）
   try {
     const pay = await createPayment(orderNo, product.price);
+    // 支付单过期时间（订单有效期与其一致；格式非法则不存，订单页不显示倒计时）
+    const parsedExp = pay.expire_at ? new Date(pay.expire_at) : null;
+    const expireAt = parsedExp && !Number.isNaN(parsedExp.getTime()) ? parsedExp : null;
     await db
       .update(merchantOrderTab)
-      .set({ payId: pay.pay_id, payStatus: "WAITING_PAYMENT", updatedAt: new Date() })
+      .set({ payId: pay.pay_id, expireAt, payStatus: "WAITING_PAYMENT", updatedAt: new Date() })
       .where(eq(merchantOrderTab.id, order.id));
 
     return Response.json({

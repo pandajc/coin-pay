@@ -4,10 +4,10 @@ import "strings"
 
 // 标准 Topic 常量（td_v3 §4.3）：一律 cpay. 开头（与 Redis key cpay: 前缀同规范）
 const (
-	TopicPaymentConfirmed  = "cpay.payment.confirmed"  // chain-svr → callback-svr / wallet-svr(ledger)
+	TopicPaymentConfirmed  = "cpay.payment.confirmed"      // chain-svr → callback-svr / wallet-svr(ledger)
 	TopicWalletAddrCreated = "cpay.wallet.address.created" // wallet-svr → chain-svr（布隆增量）
-	TopicSweepRequest      = "cpay.sweep.request"      // wallet-svr 归集轮内部分发
-	TopicSettlementBatch   = "cpay.settlement.batch"   // wallet-svr(ledger) → settle-svr
+	TopicSweepRequest      = "cpay.sweep.request"          // wallet-svr 归集轮内部分发
+	TopicSettlementBatch   = "cpay.settlement.batch"       // wallet-svr(ledger) → settle-svr
 )
 
 const topicPrefix = "cpay."

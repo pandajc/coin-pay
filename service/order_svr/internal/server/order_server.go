@@ -7,36 +7,39 @@ package server
 import (
 	"context"
 
+	"coin-pay/service/order_svr/internal/deps"
 	"coin-pay/service/order_svr/internal/logic"
 	"coin-pay/service/order_svr/internal/svc"
 	"coin-pay/service/order_svr/order"
 )
 
 type OrderServer struct {
+	deps   *deps.Deps
 	svcCtx *svc.ServiceContext
 	order.UnimplementedOrderServer
 }
 
-func NewOrderServer(svcCtx *svc.ServiceContext) *OrderServer {
+func NewOrderServer(svcCtx *svc.ServiceContext, deps *deps.Deps) *OrderServer {
 	return &OrderServer{
+		deps:   deps,
 		svcCtx: svcCtx,
 	}
 }
 
 // 幂等创建支付单（idem_key 冲突返回原单），内部调 wallet_svr AcquireAddress
 func (s *OrderServer) CreatePayment(ctx context.Context, in *order.CreatePaymentReq) (*order.CreatePaymentResp, error) {
-	l := logic.NewCreatePaymentLogic(ctx, s.svcCtx)
+	l := logic.NewCreatePaymentLogic(ctx, s.svcCtx, s.deps)
 	return l.CreatePayment(in)
 }
 
 // 按 pay_id 查询支付单
 func (s *OrderServer) GetPayment(ctx context.Context, in *order.GetPaymentReq) (*order.GetPaymentResp, error) {
-	l := logic.NewGetPaymentLogic(ctx, s.svcCtx)
+	l := logic.NewGetPaymentLogic(ctx, s.svcCtx, s.deps)
 	return l.GetPayment(in)
 }
 
 // 状态机推进（chain-svr 缓冲期复活 / 过期扫描 / 关单）
 func (s *OrderServer) UpdatePaymentStatus(ctx context.Context, in *order.UpdatePaymentStatusReq) (*order.UpdatePaymentStatusResp, error) {
-	l := logic.NewUpdatePaymentStatusLogic(ctx, s.svcCtx)
+	l := logic.NewUpdatePaymentStatusLogic(ctx, s.svcCtx, s.deps)
 	return l.UpdatePaymentStatus(in)
 }

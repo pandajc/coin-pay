@@ -29,3 +29,5 @@ RetryIntervals:
   - 21600
   - 21600
 ScanIntervalMs: 1000
+# api_secret AES-256-GCM 解密 key（与 api_svr 一致；生产走 KMS/环境变量）
+SecretEncKey: "dev-local-secret-enc-key-01"

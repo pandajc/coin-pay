@@ -6,6 +6,7 @@ package payment
 import (
 	"net/http"
 
+	"coin-pay/service/api_svr/internal/deps"
 	"coin-pay/service/api_svr/internal/logic/payment"
 	"coin-pay/service/api_svr/internal/svc"
 	"coin-pay/service/api_svr/internal/types"
@@ -13,7 +14,7 @@ import (
 )
 
 // 商家查询支付单
-func GetPaymentHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
+func GetPaymentHandler(svcCtx *svc.ServiceContext, deps *deps.Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req types.GetPaymentReq
 		if err := httpx.Parse(r, &req); err != nil {
@@ -21,7 +22,7 @@ func GetPaymentHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
 			return
 		}
 
-		l := payment.NewGetPaymentLogic(r.Context(), svcCtx)
+		l := payment.NewGetPaymentLogic(r.Context(), svcCtx, deps)
 		resp, err := l.GetPayment(&req)
 		if err != nil {
 			httpx.ErrorCtx(r.Context(), w, err)

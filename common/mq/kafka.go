@@ -77,13 +77,14 @@ func (b *Broker) Publish(ctx context.Context, topic string, evt Event) error {
 func (b *Broker) Subscribe(ctx context.Context, topic, group string, handler func(context.Context, Event) error) error {
 	topic = TopicName(topic)
 	reader := kafka.NewReader(kafka.ReaderConfig{
-		Brokers:     b.brokers,
-		GroupID:     group,         // 同组多实例 = 负载均衡；不同组 = 广播（如 order/wallet 各自消费 payment.confirmed）
-		Topic:       topic,
-		MinBytes:    1,
-		MaxBytes:    10 << 20,      // 10MB
-		CommitInterval: 0,          // 0 = 手动 commit
-		StartOffset: kafka.LastOffset, // 全新消费组从最新开始；已有 offset 的组续读
+		Brokers:        b.brokers,
+		GroupID:        group, // 同组多实例 = 负载均衡；不同组 = 广播（如 order/wallet 各自消费 payment.confirmed）
+		Topic:          topic,
+		MinBytes:       1,
+		MaxBytes:       10 << 20,         // 10MB
+		CommitInterval: 0,                // 0 = 手动 commit
+		StartOffset:    kafka.FirstOffset, // 全新消费组从最早开始（配合全链 DB 幂等，重放安全收敛）；已有 offset 的组续读。
+		// 反例（LastOffset）：主题被删重建后新组加入会静默丢掉存量消息——2026-12-22 集成实测踩坑
 	})
 	defer func() {
 		if err := reader.Close(); err != nil {

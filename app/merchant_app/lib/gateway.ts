@@ -26,7 +26,8 @@ export async function createPayment(
     merchant_order_no: merchantOrderNo,
     amount,
     chain_id: 31337,
-    token: "TokenA",
+    // 真链场景传合约地址（chain_svr 按合约地址监听/归集）；本地 anvil 部署产物 TokenA
+    token: process.env.TOKEN_ADDR ?? "0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0",
   });
   const path = "/api/v1/payments";
   const ts = Math.floor(Date.now() / 1000).toString();
@@ -59,6 +60,30 @@ export async function createPayment(
     expire_at: str(data, "expire_at"),
     cashier_url: str(data, "cashier_url"),
   };
+}
+
+/** 取消支付单：POST /api/v1/payments/{pay_id}/cancel（HMAC 鉴权，body 为空串哈希参与签名） */
+export async function cancelPayment(payId: string): Promise<{ ok: boolean; status: string }> {
+  const path = `/api/v1/payments/${encodeURIComponent(payId)}/cancel`;
+  const ts = Math.floor(Date.now() / 1000).toString();
+  const sig = hmacHex(API_SECRET, `${ts}\nPOST\n${path}\n${sha256Hex("")}`);
+
+  const res = await fetch(BASE + path, {
+    method: "POST",
+    headers: {
+      "X-Merchant-Key": API_KEY,
+      "X-Timestamp": ts,
+      "X-Nonce": crypto.randomUUID(),
+      "X-Signature": sig,
+    },
+    cache: "no-store",
+  });
+  const text = await res.text();
+  if (!res.ok) {
+    throw new Error(`gateway ${res.status}: ${text.slice(0, 300)}`);
+  }
+  const data = unwrapData(JSON.parse(text) as unknown);
+  return { ok: data.ok === true, status: str(data, "status") };
 }
 
 /** 验证网关回调签名：X-Signature = HMAC(secret, timestamp + "\n" + body) */

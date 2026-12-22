@@ -2,3 +2,24 @@ Name: settle_svr
 ListenOn: 0.0.0.0:8087
 
 PostgresDSN: "host=127.0.0.1 port=5432 user=postgres dbname=cpay_db sslmode=disable TimeZone=Asia/Shanghai"
+
+# sign_svr 直连（wallet:cold 打款签名）
+SignRpc:
+  Endpoints:
+    - 127.0.0.1:8084
+  Timeout: 3000
+
+# wallet_svr 直连（RecordSettleOut 回写）
+WalletRpc:
+  Endpoints:
+    - 127.0.0.1:8083
+  Timeout: 3000
+
+# EVM 链（anvil；空 = 打款关闭）
+Chain:
+  RpcURL: "http://127.0.0.1:8546"
+  ChainID: 31337
+
+Settle:
+  IntervalMs: 15000
+  ReconcileMinutes: 1440

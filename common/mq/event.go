@@ -14,12 +14,12 @@ import (
 
 // Event 跨服务消息信封
 type Event struct {
-	EventID    string          `json:"event_id"`             // 全局唯一，消费端据此幂等
-	EventType  string          `json:"event_type"`           // 如 payment.confirmed / wallet.address.created
-	OccurredAt time.Time       `json:"occurred_at"`          // 业务发生时间
-	TraceID    string          `json:"trace_id,omitempty"`   // 链路追踪（可选）
-	Key        string          `json:"key,omitempty"`        // Kafka 分区 key（业务单号）
-	Payload    json.RawMessage `json:"payload"`              // 业务负载
+	EventID    string          `json:"event_id"`           // 全局唯一，消费端据此幂等
+	EventType  string          `json:"event_type"`         // 如 payment.confirmed / wallet.address.created
+	OccurredAt time.Time       `json:"occurred_at"`        // 业务发生时间
+	TraceID    string          `json:"trace_id,omitempty"` // 链路追踪（可选）
+	Key        string          `json:"key,omitempty"`      // Kafka 分区 key（业务单号）
+	Payload    json.RawMessage `json:"payload"`            // 业务负载
 }
 
 // NewEvent 构造信封；payload 为任意可 JSON 序列化的业务负载

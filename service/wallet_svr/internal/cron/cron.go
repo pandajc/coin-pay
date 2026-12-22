@@ -1,26 +1,32 @@
-// wallet_svr 定时任务（td_v3 §4.5/4.6/4.7 + 地址池自动补给）：全部自动执行，无人工介入
+// wallet_svr 定时任务与常驻消费者：地址补给 / 结算批次 / 地址释放 / 兜底扫描 / 账本消费
 package cron
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
+	"coin-pay/common/consts"
+	"coin-pay/service/wallet_svr/internal/deps"
+	"coin-pay/service/wallet_svr/internal/derive"
+	"coin-pay/service/wallet_svr/internal/ledger"
 	"coin-pay/service/wallet_svr/internal/svc"
 
 	"github.com/zeromicro/go-zero/core/logx"
 )
 
-func Start(ctx context.Context, svcCtx *svc.ServiceContext) {
-	go deriveRound(ctx, svcCtx) // 地址池自动补给（父子派生）
-	go sweepRound()             // 定期归集轮
-	go releaseAddress()         // 地址冷却释放
-	go balanceSnapshot()        // 地址余额快照
+func Start(ctx context.Context, svcCtx *svc.ServiceContext, d *deps.Deps) {
+	go deriveRound(ctx, svcCtx, d.Deriver) // 地址池自动补给（父子派生）
+	go ledgerConsume(ctx, svcCtx, d)       // 消费 payment.confirmed / sweep.batch.confirmed
+	go settleBatchRound(ctx, svcCtx, d)    // 结算批次生成（Pending→Available→GENERATED）
+	go releaseAddress(ctx, svcCtx, d)      // SWEEPED + 冷却期满 → FREE
+	go sweepBackfill(ctx, svcCtx, d)       // sweep.batch 事件丢失兜底（sweep_tx 对账）
+	go balanceSnapshot()                   // 地址余额快照
 }
 
-// deriveRound 地址池自动补给：每 CheckIntervalMs（本地 1 分钟）检查各链 FREE 水位，
-// ≤ MinAvailable 时经 sign_svr 批量生成父地址 + wallet 本地派生子地址入池
-//（参数见 Derive 配置组：阈值/批量/子地址数均可配）
-func deriveRound(ctx context.Context, svcCtx *svc.ServiceContext) {
+// deriveRound 地址池自动补给：每 CheckIntervalMs 检查各链 FREE 水位，
+// ≤ MinAvailable 时经 sign_svr 批量生成父地址 + 批量派生子地址入池
+func deriveRound(ctx context.Context, svcCtx *svc.ServiceContext, deriver *derive.Deriver) {
 	interval := time.Duration(svcCtx.Config.Derive.CheckIntervalMs) * time.Millisecond
 	if interval <= 0 {
 		interval = time.Minute
@@ -32,8 +38,8 @@ func deriveRound(ctx context.Context, svcCtx *svc.ServiceContext) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			for _, chainID := range svcCtx.Deriver.Chains() {
-				added, err := svcCtx.Deriver.EnsureAvailable(ctx, chainID)
+			for _, chainID := range deriver.Chains() {
+				added, err := deriver.EnsureAvailable(ctx, chainID)
 				if err != nil {
 					logx.Errorf("[derive] chain=%d 补给失败: %v（下轮重试）", chainID, err)
 					continue
@@ -46,28 +52,101 @@ func deriveRound(ctx context.Context, svcCtx *svc.ServiceContext) {
 	}
 }
 
-// sweepRound 定期归集（sweep_interval 生产 24h / 本地 10s；cpay:lock:sweep:{chain} 抢锁）：
-//  1. 扫描余额>0 且订单终态地址 → 2. 批量 batchFuelNative 加油 → 3. 段1 归集到归集钱包
-//  4. 段2 归集钱包余额 ≥ vault_min_amount → vault_task_tab → 冷钱包
-//  5. 记账 SWEEP_OUT / VAULT_IN / GAS_COST；地址 SWEEPED 并置 reuse_ready_at
-func sweepRound() {
-	t := time.NewTicker(10 * time.Second)
-	defer t.Stop()
-	for range t.C {
-		logx.Debug("sweep round tick")
+// ledgerConsume 账本记账（payment.confirmed）+ 归集结果（sweep.batch.confirmed）
+func ledgerConsume(ctx context.Context, svcCtx *svc.ServiceContext, d *deps.Deps) {
+	if err := ledger.New(svcCtx.Config, d.Query, svcCtx.DB, d.Broker, d.Repos).Start(ctx); err != nil {
+		logx.Errorf("[ledger] consumer exit: %v", err)
 	}
 }
 
-// releaseAddress：SWEEPED + balance=0 + reuse_ready_at ≤ now → FREE（可复用）
-func releaseAddress() {
-	t := time.NewTicker(10 * time.Second)
+// settleBatchRound 结算批次生成（td_v3 §4.8：Pending 全额流转 Available → GENERATED 批次 → 事件）
+func settleBatchRound(ctx context.Context, svcCtx *svc.ServiceContext, d *deps.Deps) {
+	lg := ledger.New(svcCtx.Config, d.Query, svcCtx.DB, d.Broker, d.Repos)
+	t := time.NewTicker(30 * time.Second)
 	defer t.Stop()
-	for range t.C {
-		logx.Debug("address release tick")
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			if err := lg.GenerateSettlementBatches(ctx); err != nil {
+				logx.Errorf("[settle-batch] %v", err)
+			}
+		}
 	}
 }
 
-// balanceSnapshot：批量 eth_call balanceOf / native 余额，更新 address_pool_tab 快照
+// releaseAddress 地址冷却释放：冷却期满（reuse_ready_at ≤ now）→ FREE。
+// 覆盖两类：SWEEPED（归集完成，SetSweeped 置冷却起点）与 BOUND（未付款终态单
+// CLOSED/CANCELED，order_svr SetClosedAddrCooldown 置冷却起点）。
+// reuse_ready_at 仅由终态/归集完成路径写入，非终态地址不会被误放。
+// wallet_svr 是地址状态唯一写者。
+func releaseAddress(ctx context.Context, svcCtx *svc.ServiceContext, d *deps.Deps) {
+	q := d.Query
+	t := time.NewTicker(10 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			now := time.Now()
+			res, err := q.AddressPoolTab.WithContext(ctx).
+				Where(q.AddressPoolTab.Status.In(consts.AddrSweeped, consts.AddrBound),
+					q.AddressPoolTab.ReuseReadyAt.IsNotNull(),
+					q.AddressPoolTab.ReuseReadyAt.Lte(now)).
+				Updates(map[string]interface{}{"status": consts.AddrFree, "bound_pay_id": ""})
+			if err != nil {
+				logx.Errorf("[release] %v", err)
+				continue
+			}
+			if res.RowsAffected > 0 {
+				logx.Infof("[release] %d 个地址冷却期满 → FREE 可复用", res.RowsAffected)
+			}
+		}
+	}
+}
+
+// sweepBackfill sweep.batch 事件丢失兜底：sweep_tx CONFIRMED 且对应地址未推进 → 补推 SWEEPED
+// （地址状态为 wallet_svr 唯一写者；SWEEP_OUT 分录明细依赖事件，此兜底只保地址状态收敛）
+func sweepBackfill(ctx context.Context, svcCtx *svc.ServiceContext, d *deps.Deps) {
+	t := time.NewTicker(30 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			rows, err := d.Repos.SweepTx.ListStaleConfirmedBatches(ctx, 20)
+			if err != nil {
+				continue
+			}
+			for _, row := range rows {
+				var addrs []string
+				if json.Unmarshal([]byte(row.FromAddrs), &addrs) != nil {
+					continue
+				}
+				r := struct{ BatchID string }{row.BatchID}
+				now := time.Now()
+				for _, a := range addrs {
+					// 仅推进 SWEEPING（广播后崩溃卡住的中间态）。
+					// BOUND 不得碰：地址复用后，历史批次的 from_addrs 会命中新绑定的地址，
+					// 盲推会把带资金的新绑定误标 SWEEPED → 释放 → 资金滞留 FREE（实测踩坑）。
+					// BOUND 上未扫资金属 collectPending（新归集）的职责。
+					res, err := d.Query.AddressPoolTab.WithContext(ctx).
+						Where(d.Query.AddressPoolTab.Addr.Eq(a),
+							d.Query.AddressPoolTab.Status.Eq(consts.AddrSweeping)).
+						Updates(map[string]interface{}{"status": consts.AddrSweeped, "reuse_ready_at": now})
+					if err == nil && res.RowsAffected > 0 {
+						logx.Infof("[backfill] batch=%s 地址 %s 补推进 SWEEPED", r.BatchID, a)
+					}
+				}
+			}
+		}
+	}
+}
+
+// balanceSnapshot：地址余额快照（扫链已实时记录入账，快照列为辅助展示）
 func balanceSnapshot() {
 	t := time.NewTicker(30 * time.Second)
 	defer t.Stop()

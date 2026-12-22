@@ -4,6 +4,7 @@
 package logic
 
 import (
+	"coin-pay/common/consts"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -15,6 +16,7 @@ import (
 
 	"coin-pay/common/dao/model"
 	"coin-pay/common/mq"
+	"coin-pay/service/order_svr/internal/deps"
 	"coin-pay/service/order_svr/internal/svc"
 	"coin-pay/service/order_svr/order"
 	wallet "coin-pay/service/wallet_svr/wallet"
@@ -26,14 +28,16 @@ import (
 type CreatePaymentLogic struct {
 	ctx    context.Context
 	svcCtx *svc.ServiceContext
+	deps   *deps.Deps
 	logx.Logger
 }
 
 // 幂等创建支付单（idem_key 冲突返回原单），内部调 wallet_svr AcquireAddress
-func NewCreatePaymentLogic(ctx context.Context, svcCtx *svc.ServiceContext) *CreatePaymentLogic {
+func NewCreatePaymentLogic(ctx context.Context, svcCtx *svc.ServiceContext, deps *deps.Deps) *CreatePaymentLogic {
 	return &CreatePaymentLogic{
 		ctx:    ctx,
 		svcCtx: svcCtx,
+		deps:   deps,
 		Logger: logx.WithContext(ctx),
 	}
 }
@@ -67,7 +71,7 @@ func derefStr(s *string) string {
 
 func (l *CreatePaymentLogic) CreatePayment(in *order.CreatePaymentReq) (*order.CreatePaymentResp, error) {
 	// 1. 幂等：idem_key 命中直接返回原单（td_v3 §5.13 单字段唯一）
-	q := l.svcCtx.Query
+	q := l.deps.Query
 	exist, err := q.PaymentsTab.WithContext(l.ctx).
 		Where(q.PaymentsTab.IdemKey.Eq(in.IdemKey)).
 		First()
@@ -78,9 +82,21 @@ func (l *CreatePaymentLogic) CreatePayment(in *order.CreatePaymentReq) (*order.C
 		return nil, err
 	}
 
-	// 2. 生成 pay_id，向 wallet-svr 申请地址（CAS 绑定）
+	// 2. token 合法性校验（必须在 token_meta_tab 且 enabled）
+	if in.TokenAddr == "" {
+		return nil, fmt.Errorf("token_addr required")
+	}
+	tokCnt, tokErr := l.deps.Query.TokenMetaTab.WithContext(l.ctx).
+		Where(l.deps.Query.TokenMetaTab.TokenAddr.Eq(in.TokenAddr),
+			l.deps.Query.TokenMetaTab.Enabled.Eq(1)).
+		Count()
+	if tokErr != nil || tokCnt == 0 {
+		return nil, fmt.Errorf("unsupported token %q（GET /api/v1/tokens 查询支持的代币）", in.TokenAddr)
+	}
+
+	// 3. 生成 pay_id，向 wallet-svr 申请地址（CAS 绑定）
 	payID := genPayID()
-	addr, err := l.svcCtx.Wallet.AcquireAddress(l.ctx, &wallet.AcquireAddressReq{
+	addr, err := Wallet().AcquireAddress(l.ctx, &wallet.AcquireAddressReq{
 		ChainId: in.ChainId,
 		PayId:   payID,
 	})
@@ -104,14 +120,14 @@ func (l *CreatePaymentLogic) CreatePayment(in *order.CreatePaymentReq) (*order.C
 		PaidAmount:      "0",
 		DepositAddr:     addr.Addr,
 		AddressID:       addr.AddressId,
-		Status:          "WAITING_PAYMENT",
+		Status:          consts.PayStatusWaitingPayment,
 		ExpireAt:        timePtr(now.Add(time.Duration(window) * time.Minute)),
 	}
 	if err := q.PaymentsTab.WithContext(l.ctx).Create(row); err != nil {
 		// 并发下 idem 唯一冲突：释放刚绑的地址，返回原单
 		if strings.Contains(err.Error(), "duplicate key") &&
 			strings.Contains(err.Error(), "uk_payments_idem_key") {
-			_, _ = l.svcCtx.Wallet.ReleaseAddress(l.ctx, &wallet.ReleaseAddressReq{
+			_, _ = Wallet().ReleaseAddress(l.ctx, &wallet.ReleaseAddressReq{
 				AddressId: addr.AddressId,
 				PayId:     payID,
 			})
@@ -149,7 +165,7 @@ func (l *CreatePaymentLogic) mockConfirm(payID, amount string, chainID int64) {
 	sum := sha256.Sum256([]byte("mocktx:" + payID))
 	txHash := "0x" + hex.EncodeToString(sum[:])
 
-	ul := NewUpdatePaymentStatusLogic(ctx, l.svcCtx)
+	ul := NewUpdatePaymentStatusLogic(ctx, l.svcCtx, l.deps)
 	if _, err := ul.UpdatePaymentStatus(&order.UpdatePaymentStatusReq{
 		PayId:         payID,
 		ToStatus:      "CONFIRMED",
@@ -175,7 +191,7 @@ func (l *CreatePaymentLogic) mockConfirm(payID, amount string, chainID int64) {
 	// Kafka 未起时事件会丢（mock 一次性 fire）：3 次重试兜底，仍失败则放弃
 	var pubErr error
 	for i := 0; i < 3; i++ {
-		if pubErr = l.svcCtx.Broker.Publish(ctx, mq.TopicPaymentConfirmed, evt); pubErr == nil {
+		if pubErr = Broker().Publish(ctx, mq.TopicPaymentConfirmed, evt); pubErr == nil {
 			break
 		}
 		logx.Errorf("mock publish %s (attempt %d): %v", payID, i+1, pubErr)

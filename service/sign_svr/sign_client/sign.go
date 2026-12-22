@@ -14,22 +14,26 @@ import (
 )
 
 type (
-	ChildKey            = sign.ChildKey
-	DeriveChildrenReq   = sign.DeriveChildrenReq
-	DeriveChildrenResp  = sign.DeriveChildrenResp
-	GenerateParentsReq  = sign.GenerateParentsReq
-	GenerateParentsResp = sign.GenerateParentsResp
-	ParentKey           = sign.ParentKey
-	SignBatchReq        = sign.SignBatchReq
-	SignBatchResp       = sign.SignBatchResp
-	SignRawTxReq        = sign.SignRawTxReq
-	SignRawTxResp       = sign.SignRawTxResp
+	ChildKey             = sign.ChildKey
+	DeriveChildrenReq    = sign.DeriveChildrenReq
+	DeriveChildrenResp   = sign.DeriveChildrenResp
+	GenerateParentsReq   = sign.GenerateParentsReq
+	GenerateParentsResp  = sign.GenerateParentsResp
+	GetWalletAddressReq  = sign.GetWalletAddressReq
+	GetWalletAddressResp = sign.GetWalletAddressResp
+	ParentKey            = sign.ParentKey
+	SignBatchReq         = sign.SignBatchReq
+	SignBatchResp        = sign.SignBatchResp
+	SignRawTxReq         = sign.SignRawTxReq
+	SignRawTxResp        = sign.SignRawTxResp
 
 	Sign interface {
 		// 批量生成父地址（私钥不出服务）
 		GenerateParents(ctx context.Context, in *GenerateParentsReq, opts ...grpc.CallOption) (*GenerateParentsResp, error)
 		// 按父地址批量派生子地址（私钥不出服务）
 		DeriveChildren(ctx context.Context, in *DeriveChildrenReq, opts ...grpc.CallOption) (*DeriveChildrenResp, error)
+		// 查询平台钱包地址（启动引导时不存在则生成）
+		GetWalletAddress(ctx context.Context, in *GetWalletAddressReq, opts ...grpc.CallOption) (*GetWalletAddressResp, error)
 		// 签名原始交易
 		SignRawTx(ctx context.Context, in *SignRawTxReq, opts ...grpc.CallOption) (*SignRawTxResp, error)
 		// 批量签名
@@ -57,6 +61,12 @@ func (m *defaultSign) GenerateParents(ctx context.Context, in *GenerateParentsRe
 func (m *defaultSign) DeriveChildren(ctx context.Context, in *DeriveChildrenReq, opts ...grpc.CallOption) (*DeriveChildrenResp, error) {
 	client := sign.NewSignClient(m.cli.Conn())
 	return client.DeriveChildren(ctx, in, opts...)
+}
+
+// 查询平台钱包地址（启动引导时不存在则生成）
+func (m *defaultSign) GetWalletAddress(ctx context.Context, in *GetWalletAddressReq, opts ...grpc.CallOption) (*GetWalletAddressResp, error) {
+	client := sign.NewSignClient(m.cli.Conn())
+	return client.GetWalletAddress(ctx, in, opts...)
 }
 
 // 签名原始交易

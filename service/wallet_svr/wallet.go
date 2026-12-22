@@ -7,8 +7,9 @@ import (
 
 	"coin-pay/service/wallet_svr/internal/config"
 	"coin-pay/service/wallet_svr/internal/cron"
+	"coin-pay/service/wallet_svr/internal/di"
+	"coin-pay/service/wallet_svr/internal/logic"
 	"coin-pay/service/wallet_svr/internal/server"
-	"coin-pay/service/wallet_svr/internal/svc"
 	"coin-pay/service/wallet_svr/wallet"
 
 	"github.com/zeromicro/go-zero/core/conf"
@@ -26,18 +27,22 @@ func main() {
 
 	var c config.Config
 	conf.MustLoad(*configFile, &c)
-		svcCtx, err := svc.NewServiceContext(context.Background(), c)
+	svcCtx, err := di.NewServiceContext(context.Background(), c)
 	if err != nil {
 		logx.Errorf("init service context: %v", err)
 		return
 	}
+	query := di.NewQuery(svcCtx.DB)
+	repos := di.NewRepos(svcCtx.DB, query)
+	d := di.NewDeps(c, svcCtx.DB, query, repos)
+	logic.InitDeps(d)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	go cron.Start(ctx, svcCtx) // 定时任务（地址补给/归集轮/释放/快照，见 internal/cron）
+	go cron.Start(ctx, svcCtx, d) // 定时任务（地址补给/结算批次/释放/兜底/账本消费）
 
 	s := zrpc.MustNewServer(c.RpcServerConf, func(grpcServer *grpc.Server) {
-		wallet.RegisterWalletServer(grpcServer, server.NewWalletServer(svcCtx))
+		wallet.RegisterWalletServer(grpcServer, server.NewWalletServer(svcCtx, d))
 
 		if c.Mode == service.DevMode || c.Mode == service.TestMode {
 			reflection.Register(grpcServer)

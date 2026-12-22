@@ -21,11 +21,11 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// wallet_svr：地址池 + 两段式归集 + Gas Station + 复式账本 + 手续费（初始化协议骨架）
+// AcquireAddress CAS 分配 FREE 地址并绑定支付单
 type AcquireAddressReq struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ChainId       int64                  `protobuf:"varint,1,opt,name=chain_id,json=chainId,proto3" json:"chain_id,omitempty"`
-	PayId         string                 `protobuf:"bytes,2,opt,name=pay_id,json=payId,proto3" json:"pay_id,omitempty"` // 绑定的支付单号
+	PayId         string                 `protobuf:"bytes,2,opt,name=pay_id,json=payId,proto3" json:"pay_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -126,6 +126,7 @@ func (x *AcquireAddressResp) GetAddr() string {
 	return ""
 }
 
+// ReleaseAddress 解绑（订单取消/异常）
 type ReleaseAddressReq struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	AddressId     int64                  `protobuf:"varint,1,opt,name=address_id,json=addressId,proto3" json:"address_id,omitempty"`
@@ -222,10 +223,11 @@ func (x *ReleaseAddressResp) GetOk() bool {
 	return false
 }
 
+// GetAddressPool 地址池查询
 type GetAddressPoolReq struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	AddressId     int64                  `protobuf:"varint,1,opt,name=address_id,json=addressId,proto3" json:"address_id,omitempty"` // 二选一
-	Addr          string                 `protobuf:"bytes,2,opt,name=addr,proto3" json:"addr,omitempty"`                             // 二选一
+	AddressId     int64                  `protobuf:"varint,1,opt,name=address_id,json=addressId,proto3" json:"address_id,omitempty"`
+	Addr          string                 `protobuf:"bytes,2,opt,name=addr,proto3" json:"addr,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -426,12 +428,14 @@ func (x *GetAddressPoolResp) GetPool() *AddressPool {
 	return nil
 }
 
+// RecordSettleOut 结算出款记账（SETTLE_OUT：借 Available / 贷 Treasury；幂等 SETTLE:{batch_no}）
 type RecordSettleOutReq struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	BatchNo       string                 `protobuf:"bytes,1,opt,name=batch_no,json=batchNo,proto3" json:"batch_no,omitempty"`
 	MerchantId    int64                  `protobuf:"varint,2,opt,name=merchant_id,json=merchantId,proto3" json:"merchant_id,omitempty"`
 	Currency      string                 `protobuf:"bytes,3,opt,name=currency,proto3" json:"currency,omitempty"`
-	Amount        string                 `protobuf:"bytes,4,opt,name=amount,proto3" json:"amount,omitempty"`
+	Amount        string                 `protobuf:"bytes,4,opt,name=amount,proto3" json:"amount,omitempty"`               // net_amount（18 位 decimal）
+	ToAddr        string                 `protobuf:"bytes,5,opt,name=to_addr,json=toAddr,proto3" json:"to_addr,omitempty"` // 商户打款地址（memo 审计用）
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -494,6 +498,13 @@ func (x *RecordSettleOutReq) GetAmount() string {
 	return ""
 }
 
+func (x *RecordSettleOutReq) GetToAddr() string {
+	if x != nil {
+		return x.ToAddr
+	}
+	return ""
+}
+
 type RecordSettleOutResp struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	EntryNo       string                 `protobuf:"bytes,1,opt,name=entry_no,json=entryNo,proto3" json:"entry_no,omitempty"`
@@ -538,6 +549,7 @@ func (x *RecordSettleOutResp) GetEntryNo() string {
 	return ""
 }
 
+// GetMerchantBalance 商户三层余额（ledger_account_tab）
 type GetMerchantBalanceReq struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	MerchantId    int64                  `protobuf:"varint,1,opt,name=merchant_id,json=merchantId,proto3" json:"merchant_id,omitempty"`
@@ -590,7 +602,7 @@ func (x *GetMerchantBalanceReq) GetCurrency() string {
 	return ""
 }
 
-type MerchantBalanceResp struct {
+type MerchantBalance struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Pending       string                 `protobuf:"bytes,1,opt,name=pending,proto3" json:"pending,omitempty"`
 	Available     string                 `protobuf:"bytes,2,opt,name=available,proto3" json:"available,omitempty"`
@@ -599,20 +611,20 @@ type MerchantBalanceResp struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *MerchantBalanceResp) Reset() {
-	*x = MerchantBalanceResp{}
+func (x *MerchantBalance) Reset() {
+	*x = MerchantBalance{}
 	mi := &file_wallet_svr_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *MerchantBalanceResp) String() string {
+func (x *MerchantBalance) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*MerchantBalanceResp) ProtoMessage() {}
+func (*MerchantBalance) ProtoMessage() {}
 
-func (x *MerchantBalanceResp) ProtoReflect() protoreflect.Message {
+func (x *MerchantBalance) ProtoReflect() protoreflect.Message {
 	mi := &file_wallet_svr_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -624,30 +636,239 @@ func (x *MerchantBalanceResp) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use MerchantBalanceResp.ProtoReflect.Descriptor instead.
-func (*MerchantBalanceResp) Descriptor() ([]byte, []int) {
+// Deprecated: Use MerchantBalance.ProtoReflect.Descriptor instead.
+func (*MerchantBalance) Descriptor() ([]byte, []int) {
 	return file_wallet_svr_proto_rawDescGZIP(), []int{10}
 }
 
-func (x *MerchantBalanceResp) GetPending() string {
+func (x *MerchantBalance) GetPending() string {
 	if x != nil {
 		return x.Pending
 	}
 	return ""
 }
 
-func (x *MerchantBalanceResp) GetAvailable() string {
+func (x *MerchantBalance) GetAvailable() string {
 	if x != nil {
 		return x.Available
 	}
 	return ""
 }
 
-func (x *MerchantBalanceResp) GetSettled() string {
+func (x *MerchantBalance) GetSettled() string {
 	if x != nil {
 		return x.Settled
 	}
 	return ""
+}
+
+type GetMerchantBalanceResp struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Balance       *MerchantBalance       `protobuf:"bytes,1,opt,name=balance,proto3" json:"balance,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetMerchantBalanceResp) Reset() {
+	*x = GetMerchantBalanceResp{}
+	mi := &file_wallet_svr_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetMerchantBalanceResp) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetMerchantBalanceResp) ProtoMessage() {}
+
+func (x *GetMerchantBalanceResp) ProtoReflect() protoreflect.Message {
+	mi := &file_wallet_svr_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetMerchantBalanceResp.ProtoReflect.Descriptor instead.
+func (*GetMerchantBalanceResp) Descriptor() ([]byte, []int) {
+	return file_wallet_svr_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *GetMerchantBalanceResp) GetBalance() *MerchantBalance {
+	if x != nil {
+		return x.Balance
+	}
+	return nil
+}
+
+// ListTokens 支付代币元数据列表（收银台 token 列表；enabled 的）
+type ListTokensReq struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ChainId       int64                  `protobuf:"varint,1,opt,name=chain_id,json=chainId,proto3" json:"chain_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListTokensReq) Reset() {
+	*x = ListTokensReq{}
+	mi := &file_wallet_svr_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListTokensReq) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListTokensReq) ProtoMessage() {}
+
+func (x *ListTokensReq) ProtoReflect() protoreflect.Message {
+	mi := &file_wallet_svr_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListTokensReq.ProtoReflect.Descriptor instead.
+func (*ListTokensReq) Descriptor() ([]byte, []int) {
+	return file_wallet_svr_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *ListTokensReq) GetChainId() int64 {
+	if x != nil {
+		return x.ChainId
+	}
+	return 0
+}
+
+type TokenMeta struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Symbol        string                 `protobuf:"bytes,1,opt,name=symbol,proto3" json:"symbol,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	TokenAddr     string                 `protobuf:"bytes,3,opt,name=token_addr,json=tokenAddr,proto3" json:"token_addr,omitempty"`
+	Decimals      int32                  `protobuf:"varint,4,opt,name=decimals,proto3" json:"decimals,omitempty"`
+	ChainId       int64                  `protobuf:"varint,5,opt,name=chain_id,json=chainId,proto3" json:"chain_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TokenMeta) Reset() {
+	*x = TokenMeta{}
+	mi := &file_wallet_svr_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TokenMeta) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TokenMeta) ProtoMessage() {}
+
+func (x *TokenMeta) ProtoReflect() protoreflect.Message {
+	mi := &file_wallet_svr_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TokenMeta.ProtoReflect.Descriptor instead.
+func (*TokenMeta) Descriptor() ([]byte, []int) {
+	return file_wallet_svr_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *TokenMeta) GetSymbol() string {
+	if x != nil {
+		return x.Symbol
+	}
+	return ""
+}
+
+func (x *TokenMeta) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *TokenMeta) GetTokenAddr() string {
+	if x != nil {
+		return x.TokenAddr
+	}
+	return ""
+}
+
+func (x *TokenMeta) GetDecimals() int32 {
+	if x != nil {
+		return x.Decimals
+	}
+	return 0
+}
+
+func (x *TokenMeta) GetChainId() int64 {
+	if x != nil {
+		return x.ChainId
+	}
+	return 0
+}
+
+type ListTokensResp struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Tokens        []*TokenMeta           `protobuf:"bytes,1,rep,name=tokens,proto3" json:"tokens,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListTokensResp) Reset() {
+	*x = ListTokensResp{}
+	mi := &file_wallet_svr_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListTokensResp) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListTokensResp) ProtoMessage() {}
+
+func (x *ListTokensResp) ProtoReflect() protoreflect.Message {
+	mi := &file_wallet_svr_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListTokensResp.ProtoReflect.Descriptor instead.
+func (*ListTokensResp) Descriptor() ([]byte, []int) {
+	return file_wallet_svr_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *ListTokensResp) GetTokens() []*TokenMeta {
+	if x != nil {
+		return x.Tokens
+	}
+	return nil
 }
 
 var File_wallet_svr_proto protoreflect.FileDescriptor
@@ -685,29 +906,45 @@ const file_wallet_svr_proto_rawDesc = "" +
 	"\x0enative_balance\x18\b \x01(\tR\rnativeBalance\x12$\n" +
 	"\x0ereuse_ready_at\x18\t \x01(\tR\freuseReadyAt\"=\n" +
 	"\x12GetAddressPoolResp\x12'\n" +
-	"\x04pool\x18\x01 \x01(\v2\x13.wallet.AddressPoolR\x04pool\"\x84\x01\n" +
+	"\x04pool\x18\x01 \x01(\v2\x13.wallet.AddressPoolR\x04pool\"\x9d\x01\n" +
 	"\x12RecordSettleOutReq\x12\x19\n" +
 	"\bbatch_no\x18\x01 \x01(\tR\abatchNo\x12\x1f\n" +
 	"\vmerchant_id\x18\x02 \x01(\x03R\n" +
 	"merchantId\x12\x1a\n" +
 	"\bcurrency\x18\x03 \x01(\tR\bcurrency\x12\x16\n" +
-	"\x06amount\x18\x04 \x01(\tR\x06amount\"0\n" +
+	"\x06amount\x18\x04 \x01(\tR\x06amount\x12\x17\n" +
+	"\ato_addr\x18\x05 \x01(\tR\x06toAddr\"0\n" +
 	"\x13RecordSettleOutResp\x12\x19\n" +
 	"\bentry_no\x18\x01 \x01(\tR\aentryNo\"T\n" +
 	"\x15GetMerchantBalanceReq\x12\x1f\n" +
 	"\vmerchant_id\x18\x01 \x01(\x03R\n" +
 	"merchantId\x12\x1a\n" +
-	"\bcurrency\x18\x02 \x01(\tR\bcurrency\"g\n" +
-	"\x13MerchantBalanceResp\x12\x18\n" +
+	"\bcurrency\x18\x02 \x01(\tR\bcurrency\"c\n" +
+	"\x0fMerchantBalance\x12\x18\n" +
 	"\apending\x18\x01 \x01(\tR\apending\x12\x1c\n" +
 	"\tavailable\x18\x02 \x01(\tR\tavailable\x12\x18\n" +
-	"\asettled\x18\x03 \x01(\tR\asettled2\x81\x03\n" +
+	"\asettled\x18\x03 \x01(\tR\asettled\"K\n" +
+	"\x16GetMerchantBalanceResp\x121\n" +
+	"\abalance\x18\x01 \x01(\v2\x17.wallet.MerchantBalanceR\abalance\"*\n" +
+	"\rListTokensReq\x12\x19\n" +
+	"\bchain_id\x18\x01 \x01(\x03R\achainId\"\x8d\x01\n" +
+	"\tTokenMeta\x12\x16\n" +
+	"\x06symbol\x18\x01 \x01(\tR\x06symbol\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1d\n" +
+	"\n" +
+	"token_addr\x18\x03 \x01(\tR\ttokenAddr\x12\x1a\n" +
+	"\bdecimals\x18\x04 \x01(\x05R\bdecimals\x12\x19\n" +
+	"\bchain_id\x18\x05 \x01(\x03R\achainId\";\n" +
+	"\x0eListTokensResp\x12)\n" +
+	"\x06tokens\x18\x01 \x03(\v2\x11.wallet.TokenMetaR\x06tokens2\xc1\x03\n" +
 	"\x06Wallet\x12G\n" +
 	"\x0eAcquireAddress\x12\x19.wallet.AcquireAddressReq\x1a\x1a.wallet.AcquireAddressResp\x12G\n" +
 	"\x0eReleaseAddress\x12\x19.wallet.ReleaseAddressReq\x1a\x1a.wallet.ReleaseAddressResp\x12G\n" +
 	"\x0eGetAddressPool\x12\x19.wallet.GetAddressPoolReq\x1a\x1a.wallet.GetAddressPoolResp\x12J\n" +
-	"\x0fRecordSettleOut\x12\x1a.wallet.RecordSettleOutReq\x1a\x1b.wallet.RecordSettleOutResp\x12P\n" +
-	"\x12GetMerchantBalance\x12\x1d.wallet.GetMerchantBalanceReq\x1a\x1b.wallet.MerchantBalanceRespB\n" +
+	"\x0fRecordSettleOut\x12\x1a.wallet.RecordSettleOutReq\x1a\x1b.wallet.RecordSettleOutResp\x12S\n" +
+	"\x12GetMerchantBalance\x12\x1d.wallet.GetMerchantBalanceReq\x1a\x1e.wallet.GetMerchantBalanceResp\x12;\n" +
+	"\n" +
+	"ListTokens\x12\x15.wallet.ListTokensReq\x1a\x16.wallet.ListTokensRespB\n" +
 	"Z\b./walletb\x06proto3"
 
 var (
@@ -722,37 +959,45 @@ func file_wallet_svr_proto_rawDescGZIP() []byte {
 	return file_wallet_svr_proto_rawDescData
 }
 
-var file_wallet_svr_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_wallet_svr_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_wallet_svr_proto_goTypes = []any{
-	(*AcquireAddressReq)(nil),     // 0: wallet.AcquireAddressReq
-	(*AcquireAddressResp)(nil),    // 1: wallet.AcquireAddressResp
-	(*ReleaseAddressReq)(nil),     // 2: wallet.ReleaseAddressReq
-	(*ReleaseAddressResp)(nil),    // 3: wallet.ReleaseAddressResp
-	(*GetAddressPoolReq)(nil),     // 4: wallet.GetAddressPoolReq
-	(*AddressPool)(nil),           // 5: wallet.AddressPool
-	(*GetAddressPoolResp)(nil),    // 6: wallet.GetAddressPoolResp
-	(*RecordSettleOutReq)(nil),    // 7: wallet.RecordSettleOutReq
-	(*RecordSettleOutResp)(nil),   // 8: wallet.RecordSettleOutResp
-	(*GetMerchantBalanceReq)(nil), // 9: wallet.GetMerchantBalanceReq
-	(*MerchantBalanceResp)(nil),   // 10: wallet.MerchantBalanceResp
+	(*AcquireAddressReq)(nil),      // 0: wallet.AcquireAddressReq
+	(*AcquireAddressResp)(nil),     // 1: wallet.AcquireAddressResp
+	(*ReleaseAddressReq)(nil),      // 2: wallet.ReleaseAddressReq
+	(*ReleaseAddressResp)(nil),     // 3: wallet.ReleaseAddressResp
+	(*GetAddressPoolReq)(nil),      // 4: wallet.GetAddressPoolReq
+	(*AddressPool)(nil),            // 5: wallet.AddressPool
+	(*GetAddressPoolResp)(nil),     // 6: wallet.GetAddressPoolResp
+	(*RecordSettleOutReq)(nil),     // 7: wallet.RecordSettleOutReq
+	(*RecordSettleOutResp)(nil),    // 8: wallet.RecordSettleOutResp
+	(*GetMerchantBalanceReq)(nil),  // 9: wallet.GetMerchantBalanceReq
+	(*MerchantBalance)(nil),        // 10: wallet.MerchantBalance
+	(*GetMerchantBalanceResp)(nil), // 11: wallet.GetMerchantBalanceResp
+	(*ListTokensReq)(nil),          // 12: wallet.ListTokensReq
+	(*TokenMeta)(nil),              // 13: wallet.TokenMeta
+	(*ListTokensResp)(nil),         // 14: wallet.ListTokensResp
 }
 var file_wallet_svr_proto_depIdxs = []int32{
 	5,  // 0: wallet.GetAddressPoolResp.pool:type_name -> wallet.AddressPool
-	0,  // 1: wallet.Wallet.AcquireAddress:input_type -> wallet.AcquireAddressReq
-	2,  // 2: wallet.Wallet.ReleaseAddress:input_type -> wallet.ReleaseAddressReq
-	4,  // 3: wallet.Wallet.GetAddressPool:input_type -> wallet.GetAddressPoolReq
-	7,  // 4: wallet.Wallet.RecordSettleOut:input_type -> wallet.RecordSettleOutReq
-	9,  // 5: wallet.Wallet.GetMerchantBalance:input_type -> wallet.GetMerchantBalanceReq
-	1,  // 6: wallet.Wallet.AcquireAddress:output_type -> wallet.AcquireAddressResp
-	3,  // 7: wallet.Wallet.ReleaseAddress:output_type -> wallet.ReleaseAddressResp
-	6,  // 8: wallet.Wallet.GetAddressPool:output_type -> wallet.GetAddressPoolResp
-	8,  // 9: wallet.Wallet.RecordSettleOut:output_type -> wallet.RecordSettleOutResp
-	10, // 10: wallet.Wallet.GetMerchantBalance:output_type -> wallet.MerchantBalanceResp
-	6,  // [6:11] is the sub-list for method output_type
-	1,  // [1:6] is the sub-list for method input_type
-	1,  // [1:1] is the sub-list for extension type_name
-	1,  // [1:1] is the sub-list for extension extendee
-	0,  // [0:1] is the sub-list for field type_name
+	10, // 1: wallet.GetMerchantBalanceResp.balance:type_name -> wallet.MerchantBalance
+	13, // 2: wallet.ListTokensResp.tokens:type_name -> wallet.TokenMeta
+	0,  // 3: wallet.Wallet.AcquireAddress:input_type -> wallet.AcquireAddressReq
+	2,  // 4: wallet.Wallet.ReleaseAddress:input_type -> wallet.ReleaseAddressReq
+	4,  // 5: wallet.Wallet.GetAddressPool:input_type -> wallet.GetAddressPoolReq
+	7,  // 6: wallet.Wallet.RecordSettleOut:input_type -> wallet.RecordSettleOutReq
+	9,  // 7: wallet.Wallet.GetMerchantBalance:input_type -> wallet.GetMerchantBalanceReq
+	12, // 8: wallet.Wallet.ListTokens:input_type -> wallet.ListTokensReq
+	1,  // 9: wallet.Wallet.AcquireAddress:output_type -> wallet.AcquireAddressResp
+	3,  // 10: wallet.Wallet.ReleaseAddress:output_type -> wallet.ReleaseAddressResp
+	6,  // 11: wallet.Wallet.GetAddressPool:output_type -> wallet.GetAddressPoolResp
+	8,  // 12: wallet.Wallet.RecordSettleOut:output_type -> wallet.RecordSettleOutResp
+	11, // 13: wallet.Wallet.GetMerchantBalance:output_type -> wallet.GetMerchantBalanceResp
+	14, // 14: wallet.Wallet.ListTokens:output_type -> wallet.ListTokensResp
+	9,  // [9:15] is the sub-list for method output_type
+	3,  // [3:9] is the sub-list for method input_type
+	3,  // [3:3] is the sub-list for extension type_name
+	3,  // [3:3] is the sub-list for extension extendee
+	0,  // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_wallet_svr_proto_init() }
@@ -766,7 +1011,7 @@ func file_wallet_svr_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_wallet_svr_proto_rawDesc), len(file_wallet_svr_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   11,
+			NumMessages:   15,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

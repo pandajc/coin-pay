@@ -14,17 +14,20 @@ import (
 )
 
 type (
-	AcquireAddressReq     = wallet.AcquireAddressReq
-	AcquireAddressResp    = wallet.AcquireAddressResp
-	AddressPool           = wallet.AddressPool
-	GetAddressPoolReq     = wallet.GetAddressPoolReq
-	GetAddressPoolResp    = wallet.GetAddressPoolResp
-	GetMerchantBalanceReq = wallet.GetMerchantBalanceReq
-	MerchantBalanceResp   = wallet.MerchantBalanceResp
-	RecordSettleOutReq    = wallet.RecordSettleOutReq
-	RecordSettleOutResp   = wallet.RecordSettleOutResp
-	ReleaseAddressReq     = wallet.ReleaseAddressReq
-	ReleaseAddressResp    = wallet.ReleaseAddressResp
+	AcquireAddressReq      = wallet.AcquireAddressReq
+	AcquireAddressResp     = wallet.AcquireAddressResp
+	AddressPool            = wallet.AddressPool
+	GetAddressPoolReq      = wallet.GetAddressPoolReq
+	GetAddressPoolResp     = wallet.GetAddressPoolResp
+	GetMerchantBalanceReq  = wallet.GetMerchantBalanceReq
+	GetMerchantBalanceResp = wallet.GetMerchantBalanceResp
+	ListTokensReq          = wallet.ListTokensReq
+	ListTokensResp         = wallet.ListTokensResp
+	TokenMeta              = wallet.TokenMeta
+	RecordSettleOutReq     = wallet.RecordSettleOutReq
+	RecordSettleOutResp    = wallet.RecordSettleOutResp
+	ReleaseAddressReq      = wallet.ReleaseAddressReq
+	ReleaseAddressResp     = wallet.ReleaseAddressResp
 
 	Wallet interface {
 		// CAS 分配 FREE 地址并绑定支付单（复用前余额校验）
@@ -36,7 +39,9 @@ type (
 		// 结算出账记账：借 商户Available / 贷 冷钱包（settle-svr 打款确认后调用）
 		RecordSettleOut(ctx context.Context, in *RecordSettleOutReq, opts ...grpc.CallOption) (*RecordSettleOutResp, error)
 		// 商户三层余额查询（结算前风控校验）
-		GetMerchantBalance(ctx context.Context, in *GetMerchantBalanceReq, opts ...grpc.CallOption) (*MerchantBalanceResp, error)
+		GetMerchantBalance(ctx context.Context, in *GetMerchantBalanceReq, opts ...grpc.CallOption) (*GetMerchantBalanceResp, error)
+		// ListTokens 支付代币元数据列表（收银台 token 列表）
+		ListTokens(ctx context.Context, in *ListTokensReq, opts ...grpc.CallOption) (*ListTokensResp, error)
 	}
 
 	defaultWallet struct {
@@ -75,7 +80,13 @@ func (m *defaultWallet) RecordSettleOut(ctx context.Context, in *RecordSettleOut
 }
 
 // 商户三层余额查询（结算前风控校验）
-func (m *defaultWallet) GetMerchantBalance(ctx context.Context, in *GetMerchantBalanceReq, opts ...grpc.CallOption) (*MerchantBalanceResp, error) {
+func (m *defaultWallet) GetMerchantBalance(ctx context.Context, in *GetMerchantBalanceReq, opts ...grpc.CallOption) (*GetMerchantBalanceResp, error) {
 	client := wallet.NewWalletClient(m.cli.Conn())
 	return client.GetMerchantBalance(ctx, in, opts...)
+}
+
+// ListTokens 支付代币元数据列表
+func (m *defaultWallet) ListTokens(ctx context.Context, in *ListTokensReq, opts ...grpc.CallOption) (*ListTokensResp, error) {
+	client := wallet.NewWalletClient(m.cli.Conn())
+	return client.ListTokens(ctx, in, opts...)
 }

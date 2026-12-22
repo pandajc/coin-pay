@@ -1,6 +1,7 @@
 // callback_svr：回调投递 worker（td_v3 §7.2）
 // 消费 Kafka payment.confirmed → callback_log_tab（幂等）→ 签名 POST 商家端点
-//   → 2xx SUCCESS / 退避重试（DB 扫描 next_retry_at）/ 死信 DEAD
+//
+//	→ 2xx SUCCESS / 退避重试（DB 扫描 next_retry_at）/ 死信 DEAD
 package main
 
 import (
@@ -12,7 +13,7 @@ import (
 	"coin-pay/common/mq"
 	"coin-pay/service/callback_svr/internal/config"
 	"coin-pay/service/callback_svr/internal/deliver"
-	"coin-pay/service/callback_svr/internal/svc"
+	"coin-pay/service/callback_svr/internal/di"
 
 	"github.com/zeromicro/go-zero/core/conf"
 	"github.com/zeromicro/go-zero/core/logx"
@@ -32,14 +33,23 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-		svcCtx, err := svc.NewServiceContext(context.Background(), c)
+	svcCtx, err := di.NewServiceContext(context.Background(), c)
+	if err != nil {
+		panic(err)
+	}
+	dep := di.NewDeps(context.Background(), c, svcCtx.DB)
 	if err != nil {
 		logx.Errorf("init service context: %v", err)
 		return
 	}
-	d := deliver.New(svcCtx)
+	d := deliver.New(svcCtx, dep)
 
-	// 启动恢复：立即驱动一轮未完成的 PENDING/FAILED（td_v3 §9.7）
+	// 启动恢复：崩溃遗留在 DELIVERING 的行放回队列，再立即驱动一轮未完成的 PENDING/FAILED（td_v3 §9.7）
+	if n, err := d.ResetStaleDelivering(ctx); err != nil {
+		logx.Errorf("recovery reset DELIVERING: %v", err)
+	} else if n > 0 {
+		logx.Infof("recovery: reset %d stale DELIVERING rows", n)
+	}
 	if n, err := d.ScanDue(ctx); err == nil {
 		logx.Infof("recovery: drove %d deliveries", n)
 	} else {
@@ -70,8 +80,12 @@ func main() {
 	}()
 
 	fmt.Printf("callback_svr consuming %s (brokers=%v)...\n", mq.TopicPaymentConfirmed, c.MQ.Brokers)
+	// 先 EnsureTopics：消费主题不存在时 consumer group 空转不 Join（与 wallet_svr ledger 同因）
+	if err := dep.Broker.EnsureTopics(mq.TopicPaymentConfirmed); err != nil {
+		logx.Errorf("ensure topics: %v", err)
+	}
 	// 阻塞消费（at-least-once：handler 成功才 commit）
-	if err := svcCtx.Broker.Subscribe(ctx, mq.TopicPaymentConfirmed, "callback-svr", d.HandleEvent); err != nil {
+	if err := dep.Broker.Subscribe(ctx, mq.TopicPaymentConfirmed, "callback-svr", d.HandleEvent); err != nil {
 		logx.Errorf("subscribe: %v", err)
 	}
 }

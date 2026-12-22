@@ -26,7 +26,7 @@ func NewSignBatchLogic(ctx context.Context, svcCtx *svc.ServiceContext) *SignBat
 }
 
 // SignBatch 批量签名：逐笔复用 SignRawTx 路径；单笔失败即整批失败
-//（调用方按条拆开重试即可，签名无副作用可安全重放）
+// （调用方按条拆开重试即可，签名无副作用可安全重放）
 func (l *SignBatchLogic) SignBatch(in *sign.SignBatchReq) (*sign.SignBatchResp, error) {
 	if len(in.Items) == 0 {
 		return nil, status.Errorf(codes.InvalidArgument, "empty items")

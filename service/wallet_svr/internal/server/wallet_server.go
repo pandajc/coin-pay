@@ -7,48 +7,57 @@ package server
 import (
 	"context"
 
+	"coin-pay/service/wallet_svr/internal/deps"
 	"coin-pay/service/wallet_svr/internal/logic"
 	"coin-pay/service/wallet_svr/internal/svc"
 	"coin-pay/service/wallet_svr/wallet"
 )
 
 type WalletServer struct {
+	deps   *deps.Deps
 	svcCtx *svc.ServiceContext
 	wallet.UnimplementedWalletServer
 }
 
-func NewWalletServer(svcCtx *svc.ServiceContext) *WalletServer {
+func NewWalletServer(svcCtx *svc.ServiceContext, deps *deps.Deps) *WalletServer {
 	return &WalletServer{
+		deps:   deps,
 		svcCtx: svcCtx,
 	}
 }
 
-// CAS 分配 FREE 地址并绑定支付单（复用前余额校验）
+// AcquireAddress CAS 分配 FREE 地址并绑定支付单
 func (s *WalletServer) AcquireAddress(ctx context.Context, in *wallet.AcquireAddressReq) (*wallet.AcquireAddressResp, error) {
-	l := logic.NewAcquireAddressLogic(ctx, s.svcCtx)
+	l := logic.NewAcquireAddressLogic(ctx, s.svcCtx, s.deps)
 	return l.AcquireAddress(in)
 }
 
-// 释放地址（订单取消且无在途余额）
+// ReleaseAddress 解绑（订单取消/异常）
 func (s *WalletServer) ReleaseAddress(ctx context.Context, in *wallet.ReleaseAddressReq) (*wallet.ReleaseAddressResp, error) {
-	l := logic.NewReleaseAddressLogic(ctx, s.svcCtx)
+	l := logic.NewReleaseAddressLogic(ctx, s.svcCtx, s.deps)
 	return l.ReleaseAddress(in)
 }
 
-// 按地址/ID 查地址池（chain-svr 布隆命中后反查兜底）
+// GetAddressPool 地址池查询
 func (s *WalletServer) GetAddressPool(ctx context.Context, in *wallet.GetAddressPoolReq) (*wallet.GetAddressPoolResp, error) {
-	l := logic.NewGetAddressPoolLogic(ctx, s.svcCtx)
+	l := logic.NewGetAddressPoolLogic(ctx, s.svcCtx, s.deps)
 	return l.GetAddressPool(in)
 }
 
-// 结算出账记账：借 商户Available / 贷 冷钱包（settle-svr 打款确认后调用）
+// RecordSettleOut 结算出款记账
 func (s *WalletServer) RecordSettleOut(ctx context.Context, in *wallet.RecordSettleOutReq) (*wallet.RecordSettleOutResp, error) {
-	l := logic.NewRecordSettleOutLogic(ctx, s.svcCtx)
+	l := logic.NewRecordSettleOutLogic(ctx, s.svcCtx, s.deps)
 	return l.RecordSettleOut(in)
 }
 
-// 商户三层余额查询（结算前风控校验）
-func (s *WalletServer) GetMerchantBalance(ctx context.Context, in *wallet.GetMerchantBalanceReq) (*wallet.MerchantBalanceResp, error) {
-	l := logic.NewGetMerchantBalanceLogic(ctx, s.svcCtx)
+// GetMerchantBalance 商户三层余额
+func (s *WalletServer) GetMerchantBalance(ctx context.Context, in *wallet.GetMerchantBalanceReq) (*wallet.GetMerchantBalanceResp, error) {
+	l := logic.NewGetMerchantBalanceLogic(ctx, s.svcCtx, s.deps)
 	return l.GetMerchantBalance(in)
+}
+
+// ListTokens 支付代币元数据列表
+func (s *WalletServer) ListTokens(ctx context.Context, in *wallet.ListTokensReq) (*wallet.ListTokensResp, error) {
+	l := logic.NewListTokensLogic(ctx, s.svcCtx, s.deps)
+	return l.ListTokens(in)
 }

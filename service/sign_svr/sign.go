@@ -5,8 +5,8 @@ import (
 	"fmt"
 
 	"coin-pay/service/sign_svr/internal/config"
+	"coin-pay/service/sign_svr/internal/di"
 	"coin-pay/service/sign_svr/internal/server"
-	"coin-pay/service/sign_svr/internal/svc"
 	"coin-pay/service/sign_svr/sign"
 
 	"github.com/zeromicro/go-zero/core/conf"
@@ -23,7 +23,7 @@ func main() {
 
 	var c config.Config
 	conf.MustLoad(*configFile, &c)
-	svcCtx := svc.NewServiceContext(c)
+	svcCtx := di.NewServiceContext(c)
 	defer svcCtx.Keys.Close()
 
 	s := zrpc.MustNewServer(c.RpcServerConf, func(grpcServer *grpc.Server) {

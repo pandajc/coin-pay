@@ -18,9 +18,7 @@ type SignServer struct {
 }
 
 func NewSignServer(svcCtx *svc.ServiceContext) *SignServer {
-	return &SignServer{
-		svcCtx: svcCtx,
-	}
+	return &SignServer{svcCtx: svcCtx}
 }
 
 // 批量生成父地址（私钥不出服务）
@@ -33,6 +31,12 @@ func (s *SignServer) GenerateParents(ctx context.Context, in *sign.GenerateParen
 func (s *SignServer) DeriveChildren(ctx context.Context, in *sign.DeriveChildrenReq) (*sign.DeriveChildrenResp, error) {
 	l := logic.NewDeriveChildrenLogic(ctx, s.svcCtx)
 	return l.DeriveChildren(in)
+}
+
+// 查询平台钱包地址（启动引导时不存在则生成）
+func (s *SignServer) GetWalletAddress(ctx context.Context, in *sign.GetWalletAddressReq) (*sign.GetWalletAddressResp, error) {
+	l := logic.NewGetWalletAddressLogic(ctx, s.svcCtx)
+	return l.GetWalletAddress(in)
 }
 
 // 签名原始交易

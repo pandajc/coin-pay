@@ -6,6 +6,7 @@ package admin
 import (
 	"net/http"
 
+	"coin-pay/service/api_svr/internal/deps"
 	"coin-pay/service/api_svr/internal/logic/admin"
 	"coin-pay/service/api_svr/internal/svc"
 	"coin-pay/service/api_svr/internal/types"
@@ -13,7 +14,7 @@ import (
 )
 
 // 修改商家配置（费率/回调地址/打款地址/状态）
-func AdminUpdateMerchantHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
+func AdminUpdateMerchantHandler(svcCtx *svc.ServiceContext, deps *deps.Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req types.AdminUpdateMerchantReq
 		if err := httpx.Parse(r, &req); err != nil {
@@ -21,7 +22,7 @@ func AdminUpdateMerchantHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
 			return
 		}
 
-		l := admin.NewAdminUpdateMerchantLogic(r.Context(), svcCtx)
+		l := admin.NewAdminUpdateMerchantLogic(r.Context(), svcCtx, deps)
 		resp, err := l.AdminUpdateMerchant(&req)
 		if err != nil {
 			httpx.ErrorCtx(r.Context(), w, err)

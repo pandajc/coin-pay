@@ -7,30 +7,33 @@ package server
 import (
 	"context"
 
+	"coin-pay/service/settle_svr/internal/deps"
 	"coin-pay/service/settle_svr/internal/logic"
 	"coin-pay/service/settle_svr/internal/svc"
 	"coin-pay/service/settle_svr/settle"
 )
 
 type SettleServer struct {
+	deps   *deps.Deps
 	svcCtx *svc.ServiceContext
 	settle.UnimplementedSettleServer
 }
 
-func NewSettleServer(svcCtx *svc.ServiceContext) *SettleServer {
+func NewSettleServer(svcCtx *svc.ServiceContext, deps *deps.Deps) *SettleServer {
 	return &SettleServer{
+		deps:   deps,
 		svcCtx: svcCtx,
 	}
 }
 
 // 查询结算批次
 func (s *SettleServer) GetBatch(ctx context.Context, in *settle.GetBatchReq) (*settle.GetBatchResp, error) {
-	l := logic.NewGetBatchLogic(ctx, s.svcCtx)
+	l := logic.NewGetBatchLogic(ctx, s.svcCtx, s.deps)
 	return l.GetBatch(in)
 }
 
 // 批次列表
 func (s *SettleServer) ListBatches(ctx context.Context, in *settle.ListBatchesReq) (*settle.ListBatchesResp, error) {
-	l := logic.NewListBatchesLogic(ctx, s.svcCtx)
+	l := logic.NewListBatchesLogic(ctx, s.svcCtx, s.deps)
 	return l.ListBatches(in)
 }

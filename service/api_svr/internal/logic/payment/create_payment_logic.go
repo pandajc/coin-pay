@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"fmt"
 
+	"coin-pay/service/api_svr/internal/deps"
 	"coin-pay/service/api_svr/internal/middleware"
 	"coin-pay/service/api_svr/internal/svc"
 	"coin-pay/service/api_svr/internal/types"
@@ -21,14 +22,16 @@ type CreatePaymentLogic struct {
 	logx.Logger
 	ctx    context.Context
 	svcCtx *svc.ServiceContext
+	deps   *deps.Deps
 }
 
 // 商家创建支付单（HMAC 验签，幂等）
-func NewCreatePaymentLogic(ctx context.Context, svcCtx *svc.ServiceContext) *CreatePaymentLogic {
+func NewCreatePaymentLogic(ctx context.Context, svcCtx *svc.ServiceContext, deps *deps.Deps) *CreatePaymentLogic {
 	return &CreatePaymentLogic{
 		Logger: logx.WithContext(ctx),
 		ctx:    ctx,
 		svcCtx: svcCtx,
+		deps:   deps,
 	}
 }
 
@@ -43,7 +46,7 @@ func (l *CreatePaymentLogic) CreatePayment(req *types.CreatePaymentReq) (resp *t
 	idemKey := hex.EncodeToString(sum[:])
 
 	// TODO: token 符号 → token_addr 的映射表（部署配置），当前直接透传符号占位
-	rpcResp, err := l.svcCtx.Order.CreatePayment(l.ctx, &order.CreatePaymentReq{
+	rpcResp, err := l.deps.Order.CreatePayment(l.ctx, &order.CreatePaymentReq{
 		MerchantId:       merchantID,
 		MerchantOrderNo:  req.MerchantOrderNo,
 		IdemKey:          idemKey,

@@ -40,7 +40,13 @@ func (l *GenerateParentsLogic) GenerateParents(in *sign.GenerateParentsReq) (*si
 		return nil, status.Errorf(codes.InvalidArgument, "invalid chain_id: %d", in.ChainId)
 	}
 
-	mnemonic, err := l.svcCtx.Keys.CurrentMnemonic()
+	// 多种子自动轮换：派生地址数达阈值 → 新种子（旧种子保留用于旧地址补签）
+	if l.svcCtx.Keys.ShouldRotate(l.svcCtx.Config.SeedMaxAddresses) {
+		if _, err := l.svcCtx.Keys.RotateSeed(); err != nil {
+			return nil, status.Errorf(codes.Internal, "rotate seed: %v", err)
+		}
+	}
+	seedSeq, mnemonic, err := l.svcCtx.Keys.CurrentMnemonicWithSeq()
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "load mnemonic: %v", err)
 	}
@@ -60,7 +66,7 @@ func (l *GenerateParentsLogic) GenerateParents(in *sign.GenerateParentsReq) (*si
 		if err != nil {
 			return nil, status.Errorf(codes.Internal, "parent address: %v", err)
 		}
-		if err := l.svcCtx.Keys.PutParent(&keystore.ParentEntry{Addr: addr, Index: index, ChainID: in.ChainId}); err != nil {
+		if err := l.svcCtx.Keys.PutParent(&keystore.ParentEntry{Addr: addr, Index: index, ChainID: in.ChainId, SeedSeq: seedSeq}); err != nil {
 			return nil, status.Errorf(codes.Internal, "store parent entry: %v", err)
 		}
 		resp.Parents = append(resp.Parents, &sign.ParentKey{ParentAddr: addr, Seq: int64(index)})

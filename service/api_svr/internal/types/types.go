@@ -41,6 +41,16 @@ type AdminUpdateMerchantResp struct {
 	Ok bool `json:"ok"`
 }
 
+type CancelPaymentReq struct {
+	PayId string `path:"payId"`
+}
+
+type CancelPaymentResp struct {
+	Ok     bool   `json:"ok"`
+	PayId  string `json:"pay_id"`
+	Status string `json:"status"` // CANCELED
+}
+
 type CashierGetPaymentReq struct {
 	PayId string `path:"payId"`
 	Token string `form:"t,optional"`

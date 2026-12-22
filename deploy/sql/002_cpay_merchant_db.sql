@@ -8,6 +8,7 @@ CREATE TABLE merchant_order_tab (
   product_title VARCHAR(128)   NOT NULL DEFAULT '',
   amount        NUMERIC(36,18) NOT NULL DEFAULT 0,
   pay_id        VARCHAR(64),
+  expire_at     TIMESTAMPTZ,   -- 支付单过期时间（网关建单响应带回；订单有效期与其一致）
   pay_status    VARCHAR(20)    NOT NULL DEFAULT 'CREATED',
   order_status  VARCHAR(16)    NOT NULL DEFAULT 'CREATED',
   last_callback TEXT           NOT NULL DEFAULT '',

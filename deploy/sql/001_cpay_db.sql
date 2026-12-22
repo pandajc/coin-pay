@@ -63,6 +63,31 @@ CREATE TABLE addr_parent_tab (
 CREATE UNIQUE INDEX uk_addr_parent_addr ON addr_parent_tab (parent_addr);
 CREATE INDEX idx_addr_parent_chain ON addr_parent_tab (chain_id, status);
 
+-- 5.x 归集链上交易表（多 EOA → 一合约出口，多对一；batch_id 与合约 executedBatches 同源防重）
+CREATE TABLE sweep_tx_tab (
+  id           BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  chain_id     BIGINT         NOT NULL,
+  batch_id     VARCHAR(80)    NOT NULL,
+  token_addr   VARCHAR(42)    NOT NULL,
+  from_addrs   TEXT           NOT NULL,
+  to_addr      VARCHAR(42)    NOT NULL,
+  total_amount NUMERIC(36,18) NOT NULL DEFAULT 0,
+  tx_hash      VARCHAR(128)   NOT NULL DEFAULT '',
+  block_number BIGINT         NOT NULL DEFAULT 0,
+  gas_cost     NUMERIC(36,18) NOT NULL DEFAULT 0,
+  status       VARCHAR(16)    NOT NULL DEFAULT 'PENDING', -- PENDING/SUBMITTED/CONFIRMED/FAILED
+  created_at   TIMESTAMPTZ    NOT NULL DEFAULT now(),
+  updated_at   TIMESTAMPTZ    NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX uk_sweep_tx_batch ON sweep_tx_tab (batch_id);
+
+-- 5.x 扫链检查点（chain_svr 按链记住扫描位置）
+CREATE TABLE chain_checkpoint_tab (
+  chain_id   BIGINT PRIMARY KEY,
+  last_block BIGINT      NOT NULL DEFAULT 0,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- 5.3 派生地址池（子地址：parent_addr 建立父子映射，签名时按此反查父地址再调 sign_svr）
 CREATE TABLE address_pool_tab (
   id              BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -109,6 +134,7 @@ CREATE TABLE tx_receipt_tab (
   created_at      TIMESTAMPTZ    NOT NULL DEFAULT now(),
   updated_at      TIMESTAMPTZ    NOT NULL DEFAULT now()
 );
+-- 用户支付交易一对一：tx_hash 单字段唯一
 CREATE UNIQUE INDEX uk_tx_receipt_hash ON tx_receipt_tab (tx_hash);
 CREATE INDEX idx_tx_receipt_to_block ON tx_receipt_tab (to_addr, block_number);
 CREATE INDEX idx_tx_receipt_review ON tx_receipt_tab (review_flag, status);
@@ -216,7 +242,7 @@ CREATE UNIQUE INDEX uk_ledger_account ON ledger_account_tab (merchant_id, accoun
 -- 5.9 账本流水表
 CREATE TABLE ledger_entry_tab (
   id            BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  entry_no      VARCHAR(64)    NOT NULL,
+  entry_no      VARCHAR(160)   NOT NULL, -- SWEEP:{batch76}:{pay_id}≈103（payID 粒度，2026-12-22）
   account_id    BIGINT         NOT NULL,
   merchant_id   BIGINT         NOT NULL DEFAULT 0,
   direction     SMALLINT       NOT NULL, -- 1=DEBIT 2=CREDIT
@@ -224,13 +250,14 @@ CREATE TABLE ledger_entry_tab (
   balance_after NUMERIC(36,18) NOT NULL DEFAULT 0,
   entry_type    VARCHAR(24)    NOT NULL DEFAULT '',
   ref_type      VARCHAR(16)    NOT NULL DEFAULT '',
-  ref_id        VARCHAR(64)    NOT NULL DEFAULT '',
+  ref_id        VARCHAR(96)    NOT NULL DEFAULT '',
   memo          VARCHAR(256)   NOT NULL DEFAULT '',
   occurred_at   TIMESTAMPTZ    NOT NULL DEFAULT now(),
   created_at    TIMESTAMPTZ    NOT NULL DEFAULT now(),
   updated_at    TIMESTAMPTZ    NOT NULL DEFAULT now()
 );
-CREATE UNIQUE INDEX uk_entry_no ON ledger_entry_tab (entry_no);
+-- 复式记账同号两腿（借/贷各自唯一，保留业务幂等语义）
+CREATE UNIQUE INDEX uk_entry_no_dir ON ledger_entry_tab (entry_no, direction);
 CREATE INDEX idx_entry_acct_time ON ledger_entry_tab (account_id, occurred_at);
 CREATE INDEX idx_entry_ref ON ledger_entry_tab (ref_type, ref_id);
 
@@ -272,3 +299,18 @@ CREATE TABLE payout_task_tab (
 );
 CREATE UNIQUE INDEX uk_payout_batch ON payout_task_tab (batch_id);
 CREATE INDEX idx_payout_status ON payout_task_tab (status);
+
+-- 5.x 支付代币元数据（收银台 token 列表接口；建单校验合法 token）
+CREATE TABLE token_meta_tab (
+  id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  chain_id   BIGINT      NOT NULL,
+  symbol     VARCHAR(16) NOT NULL,
+  name       VARCHAR(64) NOT NULL,
+  token_addr VARCHAR(42) NOT NULL,
+  decimals   INT         NOT NULL DEFAULT 18,
+  enabled    SMALLINT    NOT NULL DEFAULT 1,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX uk_token_meta_addr ON token_meta_tab (token_addr);
+CREATE INDEX idx_token_meta_chain ON token_meta_tab (chain_id, enabled);

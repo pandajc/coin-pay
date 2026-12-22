@@ -41,12 +41,52 @@ type paymentResp struct {
 	CashierURL     string `json:"cashier_url"`
 }
 
+// e2eTokenAddr 从公开 tokens 接口取已登记代币合约地址。
+// 建单校验要求 token 必须在 token_meta_tab 登记且 enabled（传符号会被拒），优先 TKA，无则取列表首个。
+func e2eTokenAddr(t *testing.T) string {
+	t.Helper()
+	res, err := http.Get(apiBase + "/api/v1/tokens?chainId=31337")
+	if err != nil {
+		t.Skipf("api_svr 未启动（%v），跳过网关用例", err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("tokens list: HTTP %d", res.StatusCode)
+	}
+	var resp struct {
+		Tokens []struct {
+			Symbol    string `json:"symbol"`
+			TokenAddr string `json:"token_addr"`
+		} `json:"tokens"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&resp); err != nil {
+		t.Fatalf("tokens decode: %v", err)
+	}
+	fallback := ""
+	for _, tk := range resp.Tokens {
+		if tk.TokenAddr == "" {
+			continue
+		}
+		if fallback == "" {
+			fallback = tk.TokenAddr
+		}
+		if tk.Symbol == "TKA" {
+			return tk.TokenAddr
+		}
+	}
+	if fallback == "" {
+		t.Fatal("无已登记代币（token_meta_tab 为空，先执行 Deploy.s.sol 部署并登记）")
+	}
+	return fallback
+}
+
 // hmacCreatePayment 按网关入站签名规范调用建单接口
 func hmacCreatePayment(t *testing.T, orderNo, amount string) paymentResp {
 	t.Helper()
+	token := e2eTokenAddr(t)
 	body := fmt.Sprintf(
-		`{"merchant_order_no":%q,"amount":%q,"chain_id":31337,"token":"TokenA"}`,
-		orderNo, amount)
+		`{"merchant_order_no":%q,"amount":%q,"chain_id":31337,"token":%q}`,
+		orderNo, amount, token)
 	ts := fmt.Sprintf("%d", time.Now().Unix())
 	sts := coinhmac.BuildIncomingStringToSign(ts, "POST", paymentsPath, []byte(body))
 	sig := coinhmac.SignString(merchantSec, sts)
@@ -199,6 +239,7 @@ func TestMerchantAppOrderFlow(t *testing.T) {
 //
 // 依赖：api/order/wallet/callback 四服务 + merchant_app 全部启动
 func TestMockCallbackFullFlow(t *testing.T) {
+	t.Skip("MockChain 已关闭（2026-12-21 起真扫链驱动）；回调闭环由 full_flow_test.go 真链集成测试覆盖")
 	if !kafkaUp() {
 		t.Skip("Kafka(127.0.0.1:9093) 未启动：mock 回调链路依赖 Kafka，跳过")
 	}

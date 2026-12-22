@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 
 	"coin-pay/common/dao/model"
+	"coin-pay/service/api_svr/internal/deps"
 	"coin-pay/service/api_svr/internal/svc"
 	"coin-pay/service/api_svr/internal/types"
 
@@ -19,14 +20,16 @@ type AdminCreateMerchantLogic struct {
 	logx.Logger
 	ctx    context.Context
 	svcCtx *svc.ServiceContext
+	deps   *deps.Deps
 }
 
 // 注册商家：生成商户号/api_key/api_secret（secret 明文仅本次返回）
-func NewAdminCreateMerchantLogic(ctx context.Context, svcCtx *svc.ServiceContext) *AdminCreateMerchantLogic {
+func NewAdminCreateMerchantLogic(ctx context.Context, svcCtx *svc.ServiceContext, deps *deps.Deps) *AdminCreateMerchantLogic {
 	return &AdminCreateMerchantLogic{
 		Logger: logx.WithContext(ctx),
 		ctx:    ctx,
 		svcCtx: svcCtx,
+		deps:   deps,
 	}
 }
 
@@ -48,18 +51,22 @@ func (l *AdminCreateMerchantLogic) AdminCreateMerchant(req *types.AdminCreateMer
 	apiKey := "mk_" + randHex(16)
 	apiSecret := "ms_" + randHex(24)
 
+	secretEnc, sErr := l.deps.SecretBox.Encrypt(apiSecret)
+	if sErr != nil {
+		return nil, sErr
+	}
 	m := &model.MerchantTab{
 		MerchantCode: "MC" + randHex(8),
 		Name:         req.Name,
 		APIKey:       apiKey,
-		APISecretEnc: apiSecret, // TODO(td_v3 §4.4)：AES-256-GCM 加密入库（SECRET_ENC_KEY 派生），当前明文占位
+		APISecretEnc: secretEnc, // AES-256-GCM 密文入库（td_v3 §4.4）
 		CallbackURL:  req.CallbackUrl,
 		FeeRate:      feeRate,
 		PayoutAddr:   req.PayoutAddr,
 		Status:       1,
 		RiskLevel:    int16(riskLevel),
 	}
-	if err := l.svcCtx.Query.MerchantTab.WithContext(l.ctx).Create(m); err != nil {
+	if err := l.deps.Query.MerchantTab.WithContext(l.ctx).Create(m); err != nil {
 		return nil, err
 	}
 

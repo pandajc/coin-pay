@@ -23,4 +23,7 @@ type Config struct {
 	RetryIntervals []int64 `json:",optional"`
 	// 重试/恢复扫描间隔（毫秒）
 	ScanIntervalMs int64 `json:",default=1000"`
+
+	// api_secret AES-256-GCM 解密 key（与 api_svr/sign_svr 共用；生产走 KMS）
+	SecretEncKey string `json:",optional"`
 }

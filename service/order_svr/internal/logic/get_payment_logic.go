@@ -6,6 +6,7 @@ package logic
 import (
 	"context"
 
+	"coin-pay/service/order_svr/internal/deps"
 	"coin-pay/service/order_svr/internal/svc"
 	"coin-pay/service/order_svr/order"
 
@@ -16,21 +17,23 @@ import (
 type GetPaymentLogic struct {
 	ctx    context.Context
 	svcCtx *svc.ServiceContext
+	deps   *deps.Deps
 	logx.Logger
 }
 
 // 按 pay_id 查询支付单
-func NewGetPaymentLogic(ctx context.Context, svcCtx *svc.ServiceContext) *GetPaymentLogic {
+func NewGetPaymentLogic(ctx context.Context, svcCtx *svc.ServiceContext, deps *deps.Deps) *GetPaymentLogic {
 	return &GetPaymentLogic{
 		ctx:    ctx,
 		svcCtx: svcCtx,
+		deps:   deps,
 		Logger: logx.WithContext(ctx),
 	}
 }
 
 func (l *GetPaymentLogic) GetPayment(in *order.GetPaymentReq) (*order.GetPaymentResp, error) {
-	p, err := l.svcCtx.Query.PaymentsTab.WithContext(l.ctx).
-		Where(l.svcCtx.Query.PaymentsTab.PayID.Eq(in.PayId)).
+	p, err := l.deps.Query.PaymentsTab.WithContext(l.ctx).
+		Where(l.deps.Query.PaymentsTab.PayID.Eq(in.PayId)).
 		First()
 	if err != nil {
 		if err == gorm.ErrRecordNotFound {

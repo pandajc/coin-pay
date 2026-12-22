@@ -319,6 +319,95 @@ func (x *DeriveChildrenResp) GetChildren() []*ChildKey {
 	return nil
 }
 
+// 查询平台钱包地址（无敏感材料；wallet_svr/部署脚本据此配置合约授权与资金流转）
+type GetWalletAddressReq struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	KeyRef        string                 `protobuf:"bytes,1,opt,name=key_ref,json=keyRef,proto3" json:"key_ref,omitempty"` // wallet:sweep / wallet:fee / wallet:operator / wallet:cold
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetWalletAddressReq) Reset() {
+	*x = GetWalletAddressReq{}
+	mi := &file_sign_svr_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetWalletAddressReq) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetWalletAddressReq) ProtoMessage() {}
+
+func (x *GetWalletAddressReq) ProtoReflect() protoreflect.Message {
+	mi := &file_sign_svr_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetWalletAddressReq.ProtoReflect.Descriptor instead.
+func (*GetWalletAddressReq) Descriptor() ([]byte, []int) {
+	return file_sign_svr_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *GetWalletAddressReq) GetKeyRef() string {
+	if x != nil {
+		return x.KeyRef
+	}
+	return ""
+}
+
+type GetWalletAddressResp struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Addr          string                 `protobuf:"bytes,1,opt,name=addr,proto3" json:"addr,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetWalletAddressResp) Reset() {
+	*x = GetWalletAddressResp{}
+	mi := &file_sign_svr_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetWalletAddressResp) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetWalletAddressResp) ProtoMessage() {}
+
+func (x *GetWalletAddressResp) ProtoReflect() protoreflect.Message {
+	mi := &file_sign_svr_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetWalletAddressResp.ProtoReflect.Descriptor instead.
+func (*GetWalletAddressResp) Descriptor() ([]byte, []int) {
+	return file_sign_svr_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *GetWalletAddressResp) GetAddr() string {
+	if x != nil {
+		return x.Addr
+	}
+	return ""
+}
+
 // 签名原始交易
 type SignRawTxReq struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
@@ -335,7 +424,7 @@ type SignRawTxReq struct {
 
 func (x *SignRawTxReq) Reset() {
 	*x = SignRawTxReq{}
-	mi := &file_sign_svr_proto_msgTypes[6]
+	mi := &file_sign_svr_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -347,7 +436,7 @@ func (x *SignRawTxReq) String() string {
 func (*SignRawTxReq) ProtoMessage() {}
 
 func (x *SignRawTxReq) ProtoReflect() protoreflect.Message {
-	mi := &file_sign_svr_proto_msgTypes[6]
+	mi := &file_sign_svr_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -360,7 +449,7 @@ func (x *SignRawTxReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignRawTxReq.ProtoReflect.Descriptor instead.
 func (*SignRawTxReq) Descriptor() ([]byte, []int) {
-	return file_sign_svr_proto_rawDescGZIP(), []int{6}
+	return file_sign_svr_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *SignRawTxReq) GetChainId() int64 {
@@ -394,7 +483,7 @@ type SignRawTxResp struct {
 
 func (x *SignRawTxResp) Reset() {
 	*x = SignRawTxResp{}
-	mi := &file_sign_svr_proto_msgTypes[7]
+	mi := &file_sign_svr_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -406,7 +495,7 @@ func (x *SignRawTxResp) String() string {
 func (*SignRawTxResp) ProtoMessage() {}
 
 func (x *SignRawTxResp) ProtoReflect() protoreflect.Message {
-	mi := &file_sign_svr_proto_msgTypes[7]
+	mi := &file_sign_svr_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -419,7 +508,7 @@ func (x *SignRawTxResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignRawTxResp.ProtoReflect.Descriptor instead.
 func (*SignRawTxResp) Descriptor() ([]byte, []int) {
-	return file_sign_svr_proto_rawDescGZIP(), []int{7}
+	return file_sign_svr_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *SignRawTxResp) GetSignedTx() []byte {
@@ -446,7 +535,7 @@ type SignBatchReq struct {
 
 func (x *SignBatchReq) Reset() {
 	*x = SignBatchReq{}
-	mi := &file_sign_svr_proto_msgTypes[8]
+	mi := &file_sign_svr_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -458,7 +547,7 @@ func (x *SignBatchReq) String() string {
 func (*SignBatchReq) ProtoMessage() {}
 
 func (x *SignBatchReq) ProtoReflect() protoreflect.Message {
-	mi := &file_sign_svr_proto_msgTypes[8]
+	mi := &file_sign_svr_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -471,7 +560,7 @@ func (x *SignBatchReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignBatchReq.ProtoReflect.Descriptor instead.
 func (*SignBatchReq) Descriptor() ([]byte, []int) {
-	return file_sign_svr_proto_rawDescGZIP(), []int{8}
+	return file_sign_svr_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *SignBatchReq) GetItems() []*SignRawTxReq {
@@ -490,7 +579,7 @@ type SignBatchResp struct {
 
 func (x *SignBatchResp) Reset() {
 	*x = SignBatchResp{}
-	mi := &file_sign_svr_proto_msgTypes[9]
+	mi := &file_sign_svr_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -502,7 +591,7 @@ func (x *SignBatchResp) String() string {
 func (*SignBatchResp) ProtoMessage() {}
 
 func (x *SignBatchResp) ProtoReflect() protoreflect.Message {
-	mi := &file_sign_svr_proto_msgTypes[9]
+	mi := &file_sign_svr_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -515,7 +604,7 @@ func (x *SignBatchResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignBatchResp.ProtoReflect.Descriptor instead.
 func (*SignBatchResp) Descriptor() ([]byte, []int) {
-	return file_sign_svr_proto_rawDescGZIP(), []int{9}
+	return file_sign_svr_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *SignBatchResp) GetItems() []*SignRawTxResp {
@@ -547,7 +636,11 @@ const file_sign_svr_proto_rawDesc = "" +
 	"\x04addr\x18\x01 \x01(\tR\x04addr\x12!\n" +
 	"\fderive_index\x18\x02 \x01(\x03R\vderiveIndex\"@\n" +
 	"\x12DeriveChildrenResp\x12*\n" +
-	"\bchildren\x18\x01 \x03(\v2\x0e.sign.ChildKeyR\bchildren\"c\n" +
+	"\bchildren\x18\x01 \x03(\v2\x0e.sign.ChildKeyR\bchildren\".\n" +
+	"\x13GetWalletAddressReq\x12\x17\n" +
+	"\akey_ref\x18\x01 \x01(\tR\x06keyRef\"*\n" +
+	"\x14GetWalletAddressResp\x12\x12\n" +
+	"\x04addr\x18\x01 \x01(\tR\x04addr\"c\n" +
 	"\fSignRawTxReq\x12\x19\n" +
 	"\bchain_id\x18\x01 \x01(\x03R\achainId\x12\x17\n" +
 	"\akey_ref\x18\x02 \x01(\tR\x06keyRef\x12\x1f\n" +
@@ -559,10 +652,11 @@ const file_sign_svr_proto_rawDesc = "" +
 	"\fSignBatchReq\x12(\n" +
 	"\x05items\x18\x01 \x03(\v2\x12.sign.SignRawTxReqR\x05items\":\n" +
 	"\rSignBatchResp\x12)\n" +
-	"\x05items\x18\x01 \x03(\v2\x13.sign.SignRawTxRespR\x05items2\xff\x01\n" +
+	"\x05items\x18\x01 \x03(\v2\x13.sign.SignRawTxRespR\x05items2\xca\x02\n" +
 	"\x04Sign\x12F\n" +
 	"\x0fGenerateParents\x12\x18.sign.GenerateParentsReq\x1a\x19.sign.GenerateParentsResp\x12C\n" +
-	"\x0eDeriveChildren\x12\x17.sign.DeriveChildrenReq\x1a\x18.sign.DeriveChildrenResp\x124\n" +
+	"\x0eDeriveChildren\x12\x17.sign.DeriveChildrenReq\x1a\x18.sign.DeriveChildrenResp\x12I\n" +
+	"\x10GetWalletAddress\x12\x19.sign.GetWalletAddressReq\x1a\x1a.sign.GetWalletAddressResp\x124\n" +
 	"\tSignRawTx\x12\x12.sign.SignRawTxReq\x1a\x13.sign.SignRawTxResp\x124\n" +
 	"\tSignBatch\x12\x12.sign.SignBatchReq\x1a\x13.sign.SignBatchRespB\bZ\x06./signb\x06proto3"
 
@@ -578,37 +672,41 @@ func file_sign_svr_proto_rawDescGZIP() []byte {
 	return file_sign_svr_proto_rawDescData
 }
 
-var file_sign_svr_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_sign_svr_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_sign_svr_proto_goTypes = []any{
-	(*GenerateParentsReq)(nil),  // 0: sign.GenerateParentsReq
-	(*ParentKey)(nil),           // 1: sign.ParentKey
-	(*GenerateParentsResp)(nil), // 2: sign.GenerateParentsResp
-	(*DeriveChildrenReq)(nil),   // 3: sign.DeriveChildrenReq
-	(*ChildKey)(nil),            // 4: sign.ChildKey
-	(*DeriveChildrenResp)(nil),  // 5: sign.DeriveChildrenResp
-	(*SignRawTxReq)(nil),        // 6: sign.SignRawTxReq
-	(*SignRawTxResp)(nil),       // 7: sign.SignRawTxResp
-	(*SignBatchReq)(nil),        // 8: sign.SignBatchReq
-	(*SignBatchResp)(nil),       // 9: sign.SignBatchResp
+	(*GenerateParentsReq)(nil),   // 0: sign.GenerateParentsReq
+	(*ParentKey)(nil),            // 1: sign.ParentKey
+	(*GenerateParentsResp)(nil),  // 2: sign.GenerateParentsResp
+	(*DeriveChildrenReq)(nil),    // 3: sign.DeriveChildrenReq
+	(*ChildKey)(nil),             // 4: sign.ChildKey
+	(*DeriveChildrenResp)(nil),   // 5: sign.DeriveChildrenResp
+	(*GetWalletAddressReq)(nil),  // 6: sign.GetWalletAddressReq
+	(*GetWalletAddressResp)(nil), // 7: sign.GetWalletAddressResp
+	(*SignRawTxReq)(nil),         // 8: sign.SignRawTxReq
+	(*SignRawTxResp)(nil),        // 9: sign.SignRawTxResp
+	(*SignBatchReq)(nil),         // 10: sign.SignBatchReq
+	(*SignBatchResp)(nil),        // 11: sign.SignBatchResp
 }
 var file_sign_svr_proto_depIdxs = []int32{
-	1, // 0: sign.GenerateParentsResp.parents:type_name -> sign.ParentKey
-	4, // 1: sign.DeriveChildrenResp.children:type_name -> sign.ChildKey
-	6, // 2: sign.SignBatchReq.items:type_name -> sign.SignRawTxReq
-	7, // 3: sign.SignBatchResp.items:type_name -> sign.SignRawTxResp
-	0, // 4: sign.Sign.GenerateParents:input_type -> sign.GenerateParentsReq
-	3, // 5: sign.Sign.DeriveChildren:input_type -> sign.DeriveChildrenReq
-	6, // 6: sign.Sign.SignRawTx:input_type -> sign.SignRawTxReq
-	8, // 7: sign.Sign.SignBatch:input_type -> sign.SignBatchReq
-	2, // 8: sign.Sign.GenerateParents:output_type -> sign.GenerateParentsResp
-	5, // 9: sign.Sign.DeriveChildren:output_type -> sign.DeriveChildrenResp
-	7, // 10: sign.Sign.SignRawTx:output_type -> sign.SignRawTxResp
-	9, // 11: sign.Sign.SignBatch:output_type -> sign.SignBatchResp
-	8, // [8:12] is the sub-list for method output_type
-	4, // [4:8] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	1,  // 0: sign.GenerateParentsResp.parents:type_name -> sign.ParentKey
+	4,  // 1: sign.DeriveChildrenResp.children:type_name -> sign.ChildKey
+	8,  // 2: sign.SignBatchReq.items:type_name -> sign.SignRawTxReq
+	9,  // 3: sign.SignBatchResp.items:type_name -> sign.SignRawTxResp
+	0,  // 4: sign.Sign.GenerateParents:input_type -> sign.GenerateParentsReq
+	3,  // 5: sign.Sign.DeriveChildren:input_type -> sign.DeriveChildrenReq
+	6,  // 6: sign.Sign.GetWalletAddress:input_type -> sign.GetWalletAddressReq
+	8,  // 7: sign.Sign.SignRawTx:input_type -> sign.SignRawTxReq
+	10, // 8: sign.Sign.SignBatch:input_type -> sign.SignBatchReq
+	2,  // 9: sign.Sign.GenerateParents:output_type -> sign.GenerateParentsResp
+	5,  // 10: sign.Sign.DeriveChildren:output_type -> sign.DeriveChildrenResp
+	7,  // 11: sign.Sign.GetWalletAddress:output_type -> sign.GetWalletAddressResp
+	9,  // 12: sign.Sign.SignRawTx:output_type -> sign.SignRawTxResp
+	11, // 13: sign.Sign.SignBatch:output_type -> sign.SignBatchResp
+	9,  // [9:14] is the sub-list for method output_type
+	4,  // [4:9] is the sub-list for method input_type
+	4,  // [4:4] is the sub-list for extension type_name
+	4,  // [4:4] is the sub-list for extension extendee
+	0,  // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_sign_svr_proto_init() }
@@ -622,7 +720,7 @@ func file_sign_svr_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_sign_svr_proto_rawDesc), len(file_sign_svr_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   10,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

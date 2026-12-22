@@ -14,6 +14,9 @@ PostgresDSN: "host=127.0.0.1 port=5432 user=postgres dbname=cpay_db sslmode=disa
 
 PayWindowMinutes: 30
 ScanBufferMinutes: 30
+ScanIntervalMs: 10000
+# 地址复用冷却（分钟，与扫链缓冲独立；td_v3 #17。生产设几天，本地 5min 观察）
+AddrReuseCooldownMinutes: 5
 
-MockChain: true
+MockChain: false
 MockConfirmAfterSeconds: 5

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"time"
 
+	"coin-pay/service/order_svr/internal/deps"
 	"coin-pay/service/order_svr/internal/svc"
 	"coin-pay/service/order_svr/order"
 
@@ -19,14 +20,16 @@ import (
 type UpdatePaymentStatusLogic struct {
 	ctx    context.Context
 	svcCtx *svc.ServiceContext
+	deps   *deps.Deps
 	logx.Logger
 }
 
 // 状态机推进（chain-svr 缓冲期复活 / 过期扫描 / 关单；td_v3 §8.1）
-func NewUpdatePaymentStatusLogic(ctx context.Context, svcCtx *svc.ServiceContext) *UpdatePaymentStatusLogic {
+func NewUpdatePaymentStatusLogic(ctx context.Context, svcCtx *svc.ServiceContext, deps *deps.Deps) *UpdatePaymentStatusLogic {
 	return &UpdatePaymentStatusLogic{
 		ctx:    ctx,
 		svcCtx: svcCtx,
+		deps:   deps,
 		Logger: logx.WithContext(ctx),
 	}
 }
@@ -46,7 +49,7 @@ func fmtNotFoundError() error {
 }
 
 func (l *UpdatePaymentStatusLogic) UpdatePaymentStatus(in *order.UpdatePaymentStatusReq) (*order.UpdatePaymentStatusResp, error) {
-	q := l.svcCtx.Query
+	q := l.deps.Query
 	p, err := q.PaymentsTab.WithContext(l.ctx).Where(q.PaymentsTab.PayID.Eq(in.PayId)).First()
 	if err != nil {
 		if err == gorm.ErrRecordNotFound {
@@ -78,6 +81,9 @@ func (l *UpdatePaymentStatusLogic) UpdatePaymentStatus(in *order.UpdatePaymentSt
 			updates["overpaid_flag"] = 1
 		}
 	case "CLOSED":
+		updates["closed_at"] = now
+	case "CANCELED":
+		// 终态时刻：地址复用冷却从此起算（SetClosedAddrCooldown → wallet_svr 释放）
 		updates["closed_at"] = now
 	}
 

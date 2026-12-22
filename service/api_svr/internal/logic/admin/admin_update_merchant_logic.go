@@ -6,6 +6,7 @@ package admin
 import (
 	"context"
 
+	"coin-pay/service/api_svr/internal/deps"
 	"coin-pay/service/api_svr/internal/svc"
 	"coin-pay/service/api_svr/internal/types"
 
@@ -16,19 +17,21 @@ type AdminUpdateMerchantLogic struct {
 	logx.Logger
 	ctx    context.Context
 	svcCtx *svc.ServiceContext
+	deps   *deps.Deps
 }
 
 // 修改商家配置（费率/回调地址/打款地址/状态）
-func NewAdminUpdateMerchantLogic(ctx context.Context, svcCtx *svc.ServiceContext) *AdminUpdateMerchantLogic {
+func NewAdminUpdateMerchantLogic(ctx context.Context, svcCtx *svc.ServiceContext, deps *deps.Deps) *AdminUpdateMerchantLogic {
 	return &AdminUpdateMerchantLogic{
 		Logger: logx.WithContext(ctx),
 		ctx:    ctx,
 		svcCtx: svcCtx,
+		deps:   deps,
 	}
 }
 
 func (l *AdminUpdateMerchantLogic) AdminUpdateMerchant(req *types.AdminUpdateMerchantReq) (resp *types.AdminUpdateMerchantResp, err error) {
-	q := l.svcCtx.Query
+	q := l.deps.Query
 	if _, err := q.MerchantTab.WithContext(l.ctx).Where(q.MerchantTab.ID.Eq(req.Id)).First(); err != nil {
 		return nil, err
 	}

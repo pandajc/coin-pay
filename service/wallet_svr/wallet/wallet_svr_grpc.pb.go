@@ -24,22 +24,19 @@ const (
 	Wallet_GetAddressPool_FullMethodName     = "/wallet.Wallet/GetAddressPool"
 	Wallet_RecordSettleOut_FullMethodName    = "/wallet.Wallet/RecordSettleOut"
 	Wallet_GetMerchantBalance_FullMethodName = "/wallet.Wallet/GetMerchantBalance"
+	Wallet_ListTokens_FullMethodName         = "/wallet.Wallet/ListTokens"
 )
 
 // WalletClient is the client API for Wallet service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type WalletClient interface {
-	// CAS 分配 FREE 地址并绑定支付单（复用前余额校验）
 	AcquireAddress(ctx context.Context, in *AcquireAddressReq, opts ...grpc.CallOption) (*AcquireAddressResp, error)
-	// 释放地址（订单取消且无在途余额）
 	ReleaseAddress(ctx context.Context, in *ReleaseAddressReq, opts ...grpc.CallOption) (*ReleaseAddressResp, error)
-	// 按地址/ID 查地址池（chain-svr 布隆命中后反查兜底）
 	GetAddressPool(ctx context.Context, in *GetAddressPoolReq, opts ...grpc.CallOption) (*GetAddressPoolResp, error)
-	// 结算出账记账：借 商户Available / 贷 冷钱包（settle-svr 打款确认后调用）
 	RecordSettleOut(ctx context.Context, in *RecordSettleOutReq, opts ...grpc.CallOption) (*RecordSettleOutResp, error)
-	// 商户三层余额查询（结算前风控校验）
-	GetMerchantBalance(ctx context.Context, in *GetMerchantBalanceReq, opts ...grpc.CallOption) (*MerchantBalanceResp, error)
+	GetMerchantBalance(ctx context.Context, in *GetMerchantBalanceReq, opts ...grpc.CallOption) (*GetMerchantBalanceResp, error)
+	ListTokens(ctx context.Context, in *ListTokensReq, opts ...grpc.CallOption) (*ListTokensResp, error)
 }
 
 type walletClient struct {
@@ -90,10 +87,20 @@ func (c *walletClient) RecordSettleOut(ctx context.Context, in *RecordSettleOutR
 	return out, nil
 }
 
-func (c *walletClient) GetMerchantBalance(ctx context.Context, in *GetMerchantBalanceReq, opts ...grpc.CallOption) (*MerchantBalanceResp, error) {
+func (c *walletClient) GetMerchantBalance(ctx context.Context, in *GetMerchantBalanceReq, opts ...grpc.CallOption) (*GetMerchantBalanceResp, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(MerchantBalanceResp)
+	out := new(GetMerchantBalanceResp)
 	err := c.cc.Invoke(ctx, Wallet_GetMerchantBalance_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *walletClient) ListTokens(ctx context.Context, in *ListTokensReq, opts ...grpc.CallOption) (*ListTokensResp, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListTokensResp)
+	err := c.cc.Invoke(ctx, Wallet_ListTokens_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -104,16 +111,12 @@ func (c *walletClient) GetMerchantBalance(ctx context.Context, in *GetMerchantBa
 // All implementations must embed UnimplementedWalletServer
 // for forward compatibility.
 type WalletServer interface {
-	// CAS 分配 FREE 地址并绑定支付单（复用前余额校验）
 	AcquireAddress(context.Context, *AcquireAddressReq) (*AcquireAddressResp, error)
-	// 释放地址（订单取消且无在途余额）
 	ReleaseAddress(context.Context, *ReleaseAddressReq) (*ReleaseAddressResp, error)
-	// 按地址/ID 查地址池（chain-svr 布隆命中后反查兜底）
 	GetAddressPool(context.Context, *GetAddressPoolReq) (*GetAddressPoolResp, error)
-	// 结算出账记账：借 商户Available / 贷 冷钱包（settle-svr 打款确认后调用）
 	RecordSettleOut(context.Context, *RecordSettleOutReq) (*RecordSettleOutResp, error)
-	// 商户三层余额查询（结算前风控校验）
-	GetMerchantBalance(context.Context, *GetMerchantBalanceReq) (*MerchantBalanceResp, error)
+	GetMerchantBalance(context.Context, *GetMerchantBalanceReq) (*GetMerchantBalanceResp, error)
+	ListTokens(context.Context, *ListTokensReq) (*ListTokensResp, error)
 	mustEmbedUnimplementedWalletServer()
 }
 
@@ -136,8 +139,11 @@ func (UnimplementedWalletServer) GetAddressPool(context.Context, *GetAddressPool
 func (UnimplementedWalletServer) RecordSettleOut(context.Context, *RecordSettleOutReq) (*RecordSettleOutResp, error) {
 	return nil, status.Error(codes.Unimplemented, "method RecordSettleOut not implemented")
 }
-func (UnimplementedWalletServer) GetMerchantBalance(context.Context, *GetMerchantBalanceReq) (*MerchantBalanceResp, error) {
+func (UnimplementedWalletServer) GetMerchantBalance(context.Context, *GetMerchantBalanceReq) (*GetMerchantBalanceResp, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetMerchantBalance not implemented")
+}
+func (UnimplementedWalletServer) ListTokens(context.Context, *ListTokensReq) (*ListTokensResp, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListTokens not implemented")
 }
 func (UnimplementedWalletServer) mustEmbedUnimplementedWalletServer() {}
 func (UnimplementedWalletServer) testEmbeddedByValue()                {}
@@ -250,6 +256,24 @@ func _Wallet_GetMerchantBalance_Handler(srv interface{}, ctx context.Context, de
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Wallet_ListTokens_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListTokensReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(WalletServer).ListTokens(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Wallet_ListTokens_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(WalletServer).ListTokens(ctx, req.(*ListTokensReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Wallet_ServiceDesc is the grpc.ServiceDesc for Wallet service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -276,6 +300,10 @@ var Wallet_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetMerchantBalance",
 			Handler:    _Wallet_GetMerchantBalance_Handler,
+		},
+		{
+			MethodName: "ListTokens",
+			Handler:    _Wallet_ListTokens_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

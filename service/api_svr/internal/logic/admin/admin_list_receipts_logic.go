@@ -6,6 +6,7 @@ package admin
 import (
 	"context"
 
+	"coin-pay/service/api_svr/internal/deps"
 	"coin-pay/service/api_svr/internal/svc"
 	"coin-pay/service/api_svr/internal/types"
 
@@ -16,19 +17,21 @@ type AdminListReceiptsLogic struct {
 	logx.Logger
 	ctx    context.Context
 	svcCtx *svc.ServiceContext
+	deps   *deps.Deps
 }
 
 // 异常资金流水查询（review=1 待处理 / 0 仅记录备案）
-func NewAdminListReceiptsLogic(ctx context.Context, svcCtx *svc.ServiceContext) *AdminListReceiptsLogic {
+func NewAdminListReceiptsLogic(ctx context.Context, svcCtx *svc.ServiceContext, deps *deps.Deps) *AdminListReceiptsLogic {
 	return &AdminListReceiptsLogic{
 		Logger: logx.WithContext(ctx),
 		ctx:    ctx,
 		svcCtx: svcCtx,
+		deps:   deps,
 	}
 }
 
 func (l *AdminListReceiptsLogic) AdminListReceipts(req *types.AdminListReceiptsReq) (resp *types.AdminListReceiptsResp, err error) {
-	q := l.svcCtx.Query
+	q := l.deps.Query
 	page := int(req.Page)
 	if page <= 0 {
 		page = 1
