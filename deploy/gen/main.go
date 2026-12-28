@@ -51,6 +51,8 @@ func main() {
 		"sweep_tx_tab",
 		"chain_checkpoint_tab",
 		"token_meta_tab",
+		"refund_tab",
+		"reconcile_result_tab",
 	}
 	models := make([]interface{}, 0, len(tables))
 	for _, t := range tables {

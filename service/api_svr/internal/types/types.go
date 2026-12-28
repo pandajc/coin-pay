@@ -56,6 +56,20 @@ type CashierGetPaymentReq struct {
 	Token string `form:"t,optional"`
 }
 
+type CashierRefundReq struct {
+	PayId string `path:"payId"`
+	Token string `form:"t,optional"`
+
+	// 以下为用户 EIP-712 签名的退款参数（common/eip712 CoinPayRefund）
+	MerchantId      int64  `json:"merchant_id"`
+	MerchantOrderNo string `json:"merchant_order_no"`
+	Payer           string `json:"payer"`
+	Nonce           string `json:"nonce"`
+	Timestamp       int64  `json:"timestamp"`
+	CoinPayRefund   bool   `json:"coin_pay_refund"`
+	Signature       string `json:"signature"`
+}
+
 type CreatePaymentReq struct {
 	MerchantOrderNo string `json:"merchant_order_no"`
 	Amount          string `json:"amount"`
@@ -82,6 +96,7 @@ type GetPaymentReq struct {
 type PaymentResp struct {
 	PayId           string `json:"pay_id"`
 	Status          string `json:"status"`
+	MerchantId      int64  `json:"merchant_id"` // 收银台退款签名消息需要（非敏感）
 	MerchantOrderNo string `json:"merchant_order_no"`
 	ExpectedAmount  string `json:"expected_amount"`
 	PaidAmount      string `json:"paid_amount"`
@@ -89,6 +104,10 @@ type PaymentResp struct {
 	Token           string `json:"token"`
 	ChainId         int64  `json:"chain_id"`
 	ExpireAt        string `json:"expire_at"`
+	// 退款视图（晚付异常订单）：refundable=true 时支付页展示退款按钮；
+	// 已申请后返回 refund_status（PENDING/SENDING/CONFIRMED/FAILED）
+	Refundable   bool   `json:"refundable"`
+	RefundStatus string `json:"refund_status,optional"`
 }
 
 type Receipt struct {
@@ -104,4 +123,27 @@ type Receipt struct {
 	MismatchReason string `json:"mismatch_reason"`
 	BoundPayId     string `json:"bound_pay_id"`
 	BlockNumber    int64  `json:"block_number"`
+}
+
+type RefundResp struct {
+	RefundNo   string `json:"refund_no"`
+	PayId      string `json:"pay_id"`
+	Status     string `json:"status"` // PENDING/SENDING/CONFIRMED/FAILED
+	Amount     string `json:"amount"`
+	Payer      string `json:"payer"`
+	Idempotent bool   `json:"idempotent"` // 重复申请返回已有退款单
+}
+
+type MerchantRefundReq struct {
+	PayId string `path:"payId"`
+
+	// 以下为用户 EIP-712 签名的退款参数（common/eip712 CoinPayRefund）；
+	// merchant_id 另需与 HMAC 鉴权商家一致
+	MerchantId      int64  `json:"merchant_id"`
+	MerchantOrderNo string `json:"merchant_order_no"`
+	Payer           string `json:"payer"`
+	Nonce           string `json:"nonce"`
+	Timestamp       int64  `json:"timestamp"`
+	CoinPayRefund   bool   `json:"coin_pay_refund"`
+	Signature       string `json:"signature"`
 }

@@ -21,13 +21,14 @@ export interface CreatePaymentResult {
 export async function createPayment(
   merchantOrderNo: string,
   amount: string,
+  token?: string,
 ): Promise<CreatePaymentResult> {
   const body = JSON.stringify({
     merchant_order_no: merchantOrderNo,
     amount,
     chain_id: 31337,
-    // 真链场景传合约地址（chain_svr 按合约地址监听/归集）；本地 anvil 部署产物 TokenA
-    token: process.env.TOKEN_ADDR ?? "0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0",
+    // 真链场景传合约地址（chain_svr 按合约地址监听/归集）；下单页选币传入，未选走环境默认
+    token: token ?? process.env.TOKEN_ADDR ?? "0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0",
   });
   const path = "/api/v1/payments";
   const ts = Math.floor(Date.now() / 1000).toString();
@@ -60,6 +61,40 @@ export async function createPayment(
     expire_at: str(data, "expire_at"),
     cashier_url: str(data, "cashier_url"),
   };
+}
+
+export interface TokenMeta {
+  symbol: string;
+  name: string;
+  token_addr: string;
+  decimals: number;
+  chain_id: number;
+}
+
+/** 代币列表：GET /api/v1/tokens（公开接口，无需签名；下单页选币下拉） */
+export async function listTokens(chainId = 31337): Promise<TokenMeta[]> {
+  const res = await fetch(`${BASE}/api/v1/tokens?chainId=${chainId}`, {
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    throw new Error(`gateway ${res.status}`);
+  }
+  const parsed: unknown = await res.json();
+  // 兼容 {tokens:[...]} 包装与裸数组两种形态
+  const arr = Array.isArray(parsed)
+    ? parsed
+    : parsed !== null &&
+        typeof parsed === "object" &&
+        Array.isArray((parsed as { tokens?: unknown }).tokens)
+      ? ((parsed as { tokens: unknown[] }).tokens)
+      : [];
+  return arr.filter(
+    (t): t is TokenMeta =>
+      t !== null &&
+      typeof t === "object" &&
+      typeof (t as { token_addr?: unknown }).token_addr === "string" &&
+      (t as { token_addr: string }).token_addr !== "",
+  );
 }
 
 /** 取消支付单：POST /api/v1/payments/{pay_id}/cancel（HMAC 鉴权，body 为空串哈希参与签名） */

@@ -7,8 +7,8 @@ import {MockERC20} from "../src/MockERC20.sol";
 
 /// @notice 一键部署：BatchSweep + MockERC20 ×N（TokenA/TokenB）+ 初始化授权 + mint
 ///
-/// 环境变量（.env 或 CLI export；均提供 anvil 默认值）：
-///   DEPLOYER_PRIVATE_KEY  部署者（= 合约 owner）；默认 anvil 预置 key0
+/// 环境变量（forge 自动读 contracts/.env，或 CLI export；模板见 .env.example）：
+///   DEPLOYER_PRIVATE_KEY  部署者私钥（= 合约 owner）；**必填，脚本不内嵌任何私钥**
 ///   SWEEP_TARGET          归集钱包地址（wallet_svr 的 wallet:sweep，sign_svr 启动日志可查）
 ///   OPERATOR_ADDRESS      操作者（默认手续费钱包 wallet:fee；本地演示可先填 SWEEP_TARGET）
 ///   TOKEN_COUNT           部署代币数量（默认 2）
@@ -21,10 +21,8 @@ import {MockERC20} from "../src/MockERC20.sol";
 /// 部署产物地址写入 wallet_svr.yaml（Chain.BatchSweepAddr / Chain.TokenAddrs）。
 contract Deploy is Script {
     function run() external {
-        uint256 deployerKey = vm.envOr(
-            "DEPLOYER_PRIVATE_KEY",
-            uint256(0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80) // anvil key0
-        );
+        // 私钥只从环境（.env / export / KMS 注入）读取，代码里不落明文
+        uint256 deployerKey = vm.envUint("DEPLOYER_PRIVATE_KEY");
         address sweepTarget = vm.envAddress("SWEEP_TARGET");
         address operator = vm.envOr("OPERATOR_ADDRESS", sweepTarget);
         uint256 tokenCount = vm.envOr("TOKEN_COUNT", uint256(2));

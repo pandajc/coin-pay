@@ -7,7 +7,9 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"os"
 
+	"coin-pay/common/secret"
 	"coin-pay/service/api_svr/internal/config"
 	"coin-pay/service/api_svr/internal/di"
 	"coin-pay/service/api_svr/internal/handler"
@@ -22,8 +24,14 @@ var configFile = flag.String("f", "etc/api_svr.yaml", "the config file")
 func main() {
 	flag.Parse()
 
+	// 敏感配置 .env / 环境变量注入（env 覆盖 yaml dev 默认值）：SECRET_ENC_KEY（api_secret KEK）
+	secret.LoadDotEnv(".env", "service/api_svr/.env", "../../.env")
+
 	var c config.Config
 	conf.MustLoad(*configFile, &c)
+	if v := os.Getenv("SECRET_ENC_KEY"); v != "" {
+		c.SecretEncKey = v
+	}
 
 	opts := []rest.RunOption{}
 	if len(c.CorsOrigins) > 0 {

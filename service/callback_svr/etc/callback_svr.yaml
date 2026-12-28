@@ -29,5 +29,38 @@ RetryIntervals:
   - 21600
   - 21600
 ScanIntervalMs: 1000
-# api_secret AES-256-GCM 解密 key（与 api_svr 一致；生产走 KMS/环境变量）
+
+# ---- 投递准入（deliver/gate.go：限流 → 商家信号量 → 全局池 → 溢出）----
+# 全局共享池：同时在飞请求硬上限
+DeliverConcurrency: 32
+# 商家默认限流（令牌桶 req/s + burst）；merchant_tab.cb_rate_limit/cb_rate_burst 可按商家覆盖（0=用此默认）
+MerchantRateLimit: 20
+MerchantRateBurst: 10
+# 商家默认并发信号量上限；merchant_tab.cb_max_concurrency 覆盖
+MerchantMaxConcurrency: 10
+# 商家默认溢出并发上限（信号量满后的受控借用额度）；merchant_tab.cb_max_overflow 覆盖
+MerchantMaxOverflow: 3
+# 商家配置刷新周期（秒）：merchant_tab cb_* 列变更热生效
+MerchantCfgRefreshSec: 30
+# 限流/信号量/溢出拒绝后的调度退避（毫秒，±20% jitter；不计 attempt）
+OffloadDelayMs: 5000
+# DELIVERING 孤儿判定（秒，须 > HTTPTimeoutMs）
+DeliverStalenessSec: 30
+
+# ---- 溢出策略（全局）----
+# false = 纯隔离模式：商家满直接拒绝，不溢出
+OverflowEnable: true
+# 全局占用比例阈值（0~1）：超过则禁止新溢出（常规通路不受限）
+OverflowHighWater: 0.7
+# 同时溢出的商家数上限（资源分给多家）
+MaxOverflowMerchants: 10
+
+# ---- 商家熔断默认参数（内存态：连续失败跳闸，冷却逐次翻倍封顶）----
+# merchant_tab.cb_breaker_* 可按商家覆盖（负数阈值 = 该商家禁用熔断）
+BreakerFailThreshold: 5
+BreakerBasePauseSec: 60
+BreakerMaxPauseSec: 1800
+
+# api_secret AES-256-GCM 解密 key（与 api_svr 一致）
+# 此处为开发默认值兜底；**生产必须环境变量 SECRET_ENC_KEY 注入**（env 覆盖本值，本地亦可 .env）
 SecretEncKey: "dev-local-secret-enc-key-01"

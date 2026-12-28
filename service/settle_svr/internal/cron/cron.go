@@ -203,9 +203,21 @@ func reconcileOnce(ctx context.Context, svcCtx *svc.ServiceContext, d *deps.Deps
 		logx.Errorf("[reconcile] %v", err)
 		return
 	}
-	if debit != credit || neg > 0 {
-		logx.Errorf("[reconcile] 不平账! Σ借=%s Σ贷=%s 负余额账户=%d（冻结新批次由运营介入）", debit, credit, neg)
+	balanced := debit == credit && neg == 0
+	// 结果落库（td_v3 §4.9：结果落库+告警；append-only，wallet_svr 结算批次按当日不平账冻结）
+	detail := ""
+	if !balanced {
+		detail = fmt.Sprintf("Σ借-Σ贷差异或负余额账户，负余额=%d（当日冻结新批次，运营介入）", neg)
+	}
+	if err := d.Repos.Reconcile.Insert(ctx, &model.ReconcileResultTab{
+		Balanced: balanced, DebitTotal: debit, CreditTotal: credit,
+		NegativeAccounts: int32(neg), Detail: detail,
+	}); err != nil {
+		logx.Errorf("[reconcile] 结果落库失败: %v", err)
+	}
+	if !balanced {
+		logx.Errorf("[reconcile] 不平账! Σ借=%s Σ贷=%s 负余额账户=%d（已落库，当日冻结新批次生成）", debit, credit, neg)
 		return
 	}
-	logx.Infof("[reconcile] 三账平衡 Σ=%s ✓（负余额账户=0）", debit)
+	logx.Infof("[reconcile] 三账平衡 Σ=%s ✓（负余额账户=0，结果已落库）", debit)
 }

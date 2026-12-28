@@ -4,6 +4,7 @@ package middleware
 // 覆盖：正常通过 / 缺头 / 禁用商家 / 时间窗外 / 签名篡改（且不占 nonce）/ nonce 重放 /
 // prev secret 轮换 / redis 故障降级放行。
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -35,7 +36,7 @@ type fakeMerchantQueryer struct {
 	status int16
 }
 
-func (f *fakeMerchantQueryer) MerchantByKey(string) (int64, string, string, int16, error) {
+func (f *fakeMerchantQueryer) MerchantByKey(ctx context.Context, key string) (int64, string, string, int16, error) {
 	return testMerchant, f.enc, f.prev, f.status, nil
 }
 
@@ -167,8 +168,8 @@ func TestTimestampOutsideWindowRejected(t *testing.T) {
 	}
 }
 
-// 5. 签名篡改 → 401，且该 nonce 未被占：改回正确签名后同 nonce 仍可通过
-//    （验证"先验签后占位"时序，堵住垃圾签名抢注 nonce 打掉合法请求的 DoS）
+//  5. 签名篡改 → 401，且该 nonce 未被占：改回正确签名后同 nonce 仍可通过
+//     （验证"先验签后占位"时序，堵住垃圾签名抢注 nonce 打掉合法请求的 DoS）
 func TestTamperedSignatureDoesNotBurnNonce(t *testing.T) {
 	box := newTestBox(t)
 	m := NewHmacAuth(&fakeMerchantQueryer{enc: encSecret(t, box, testSecretA), status: 1},

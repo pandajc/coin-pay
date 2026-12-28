@@ -5,6 +5,7 @@ package repo
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"coin-pay/common/consts"
@@ -21,6 +22,7 @@ type Repos struct {
 	Address    *AddressRepo
 	Parent     *ParentRepo
 	Receipt    *ReceiptRepo
+	Refund     *RefundRepo
 	SweepTask  *SweepTaskRepo
 	Sweep      *SweepTaskRepo // 归集聚合查询别名
 	SweepTx    *SweepTxRepo
@@ -30,6 +32,7 @@ type Repos struct {
 	Ledger     *LedgerRepo
 	Token      *TokenRepo
 	Checkpoint *CheckpointRepo
+	Reconcile  *ReconcileRepo
 }
 
 func New(db *gorm.DB, q *query.Query) *Repos {
@@ -38,6 +41,7 @@ func New(db *gorm.DB, q *query.Query) *Repos {
 		Address:    &AddressRepo{db: db, q: q},
 		Parent:     &ParentRepo{db: db, q: q},
 		Receipt:    &ReceiptRepo{db: db, q: q},
+		Refund:     &RefundRepo{db: db, q: q},
 		SweepTask:  &SweepTaskRepo{db: db, q: q},
 		Sweep:      &SweepTaskRepo{db: db, q: q},
 		SweepTx:    &SweepTxRepo{db: db, q: q},
@@ -47,6 +51,7 @@ func New(db *gorm.DB, q *query.Query) *Repos {
 		Ledger:     &LedgerRepo{db: db, q: q},
 		Token:      &TokenRepo{db: db, q: q},
 		Checkpoint: &CheckpointRepo{db: db, q: q},
+		Reconcile:  &ReconcileRepo{db: db, q: q},
 	}
 }
 
@@ -147,8 +152,11 @@ func (r *AddressRepo) Acquire(ctx context.Context, chainID int64, payID string) 
 	var addr string
 	err := q.Transaction(func(tx *query.Query) error {
 		var ids []int64
+		// 复用保险（td_v3 §4.5：绑定前强制余额=0 校验）：余额快照非零的 FREE 地址不绑定
+		//（冷却期异常资金/释放后残留，走 tx_receipt MISMATCH 人工流程，不进新单）
 		if err := tx.AddressPoolTab.WithContext(ctx).
-			Where(tx.AddressPoolTab.ChainID.Eq(chainID), tx.AddressPoolTab.Status.Eq(consts.AddrFree)).
+			Where(tx.AddressPoolTab.ChainID.Eq(chainID), tx.AddressPoolTab.Status.Eq(consts.AddrFree),
+				tx.AddressPoolTab.Balance.Eq("0")).
 			Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).
 			Order(tx.AddressPoolTab.ID).Limit(1).
 			Pluck(tx.AddressPoolTab.ID, &ids); err != nil {
@@ -255,6 +263,35 @@ func (r *AddressRepo) ReleaseExpired(ctx context.Context, now time.Time) (int64,
 	return res.RowsAffected, nil
 }
 
+// ListSnapshotBatch 余额快照采样批次：按上次采样时间轮转（NULL 最先 → 新地址优先覆盖，
+// 之后最久未采样的先来），全状态地址均入样（native 全量；token 快照仅对非 FREE 绑定地址）。
+// td_v3 §4.5 余额快照：供归集判断/释放校验/绑定前余额=0 复用保险
+func (r *AddressRepo) ListSnapshotBatch(ctx context.Context, limit int) ([]model.AddressPoolTab, error) {
+	var rows []model.AddressPoolTab
+	err := r.q.AddressPoolTab.WithContext(ctx).
+		Order(r.q.AddressPoolTab.LastBalanceAt). // PG ASC 默认 NULLS FIRST
+		Order(r.q.AddressPoolTab.ID).
+		Limit(limit).
+		Scan(&rows)
+	return rows, err
+}
+
+// SaveNativeSnapshot 原生币余额快照（全状态地址）
+func (r *AddressRepo) SaveNativeSnapshot(ctx context.Context, id int64, native string, at time.Time) error {
+	_, err := r.q.AddressPoolTab.WithContext(ctx).
+		Where(r.q.AddressPoolTab.ID.Eq(id)).
+		Updates(map[string]interface{}{"native_balance": native, "last_balance_at": at})
+	return err
+}
+
+// SaveTokenSnapshot 代币余额快照（非 FREE 绑定地址；0 也写回，清掉异常资金释放阻拦标记）
+func (r *AddressRepo) SaveTokenSnapshot(ctx context.Context, id int64, balance string, at time.Time) error {
+	_, err := r.q.AddressPoolTab.WithContext(ctx).
+		Where(r.q.AddressPoolTab.ID.Eq(id)).
+		Updates(map[string]interface{}{"balance": balance, "last_balance_at": at})
+	return err
+}
+
 // ---- ParentRepo 父地址 ----
 
 type ParentRepo struct {
@@ -302,6 +339,120 @@ func (r *ReceiptRepo) MarkProcessed(ctx context.Context, txHash string) error {
 		Where(r.q.TxReceiptTab.TxHash.Eq(txHash)).
 		Updates(model.TxReceiptTab{Processed: 1})
 	return err
+}
+
+// FindLateClosedByPayID 订单关单后扫链才发现的晚付入账（ORDER_CLOSED，review_flag=1 待处理）。
+// 同地址多笔异常取最新一笔（退款按最新回执金额受理）
+func (r *ReceiptRepo) FindLateClosedByPayID(ctx context.Context, payID string) (*model.TxReceiptTab, error) {
+	return r.q.TxReceiptTab.WithContext(ctx).
+		Where(r.q.TxReceiptTab.BoundPayID.Eq(payID),
+			r.q.TxReceiptTab.MismatchReason.Eq(consts.MismatchOrderClosed)).
+		Order(r.q.TxReceiptTab.ID.Desc()).
+		First()
+}
+
+// ---- RefundRepo 退款申请（晚付异常订单，uk pay_id 幂等 + (merchant_id,nonce) 防重放）----
+
+type RefundRepo struct {
+	db *gorm.DB
+	q  *query.Query
+}
+
+func (r *RefundRepo) Create(ctx context.Context, row *model.RefundTab) error {
+	return r.q.RefundTab.WithContext(ctx).Create(row)
+}
+
+func (r *RefundRepo) GetByPayID(ctx context.Context, payID string) (*model.RefundTab, error) {
+	return r.q.RefundTab.WithContext(ctx).
+		Where(r.q.RefundTab.PayID.Eq(payID)).First()
+}
+
+// CreateOrGet pay_id 唯一键幂等：插入成功返回 (row, true)；冲突返回已有申请 (existing, false)。
+// 非 pay_id 冲突（如 (merchant_id,nonce) 撞键=签名重放）原样返回错误由上层区分语义
+func (r *RefundRepo) CreateOrGet(ctx context.Context, row *model.RefundTab) (existing *model.RefundTab, created bool, err error) {
+	if err = r.q.RefundTab.WithContext(ctx).Create(row); err == nil {
+		return row, true, nil
+	}
+	got, gErr := r.GetByPayID(ctx, row.PayID)
+	if gErr != nil {
+		return nil, false, err // 不是幂等冲突（nonce 撞键等），透传原始错误
+	}
+	return got, false, nil
+}
+
+func (r *RefundRepo) MarkStatus(ctx context.Context, payID, status, refundTxHash string) error {
+	upd := model.RefundTab{Status: status}
+	if refundTxHash != "" {
+		upd.RefundTxHash = refundTxHash
+	}
+	_, err := r.q.RefundTab.WithContext(ctx).
+		Where(r.q.RefundTab.PayID.Eq(payID)).Updates(upd)
+	return err
+}
+
+// ListForSend 退款执行输入：待发送（PENDING）+ 发送中断恢复（SENDING 且 tx_hash 空=签名前崩溃，
+// 交易必未广播，重发安全）；已带 tx_hash 的 SENDING 不进列表（广播结果未知，禁止自动重发）
+func (r *RefundRepo) ListForSend(ctx context.Context, limit int) ([]model.RefundTab, error) {
+	var rows []model.RefundTab
+	err := r.q.RefundTab.WithContext(ctx).
+		Where(r.q.RefundTab.Status.In(consts.RefundPending)).
+		Or(r.q.RefundTab.Status.Eq(consts.RefundSending), r.q.RefundTab.RefundTxHash.Eq("")).
+		Order(r.q.RefundTab.ID).Limit(limit).Scan(&rows)
+	return rows, err
+}
+
+// Claim CAS：PENDING → SENDING（占位防重复发送），返回是否命中
+func (r *RefundRepo) Claim(ctx context.Context, payID string) (bool, error) {
+	res, err := r.q.RefundTab.WithContext(ctx).
+		Where(r.q.RefundTab.PayID.Eq(payID), r.q.RefundTab.Status.Eq(consts.RefundPending)).
+		Updates(model.RefundTab{Status: consts.RefundSending})
+	if err != nil {
+		return false, err
+	}
+	return res.RowsAffected > 0, nil
+}
+
+// MarkTxIfEmpty 广播前回填退款交易哈希（tx_hash 为空才写，防并发轮覆盖已广播哈希）。
+// 先落哈希后广播：崩溃窗口内扫链可按哈希确认，避免"钱已上链、状态未推进"
+func (r *RefundRepo) MarkTxIfEmpty(ctx context.Context, payID, txHash string) (bool, error) {
+	res, err := r.q.RefundTab.WithContext(ctx).
+		Where(r.q.RefundTab.PayID.Eq(payID), r.q.RefundTab.Status.Eq(consts.RefundSending),
+			r.q.RefundTab.RefundTxHash.Eq("")).
+		Updates(model.RefundTab{RefundTxHash: txHash})
+	if err != nil {
+		return false, err
+	}
+	return res.RowsAffected > 0, nil
+}
+
+// ListStaleSending SENDING 且已带哈希但长时间未确认（广播结果未知）——仅告警转人工，
+// 不自动重置/重发（自动重发在"上链只是还没扫到"的场景下是双花）
+func (r *RefundRepo) ListStaleSending(ctx context.Context, staleBefore time.Time) ([]model.RefundTab, error) {
+	var rows []model.RefundTab
+	err := r.q.RefundTab.WithContext(ctx).
+		Where(r.q.RefundTab.Status.Eq(consts.RefundSending),
+			r.q.RefundTab.RefundTxHash.Neq(""),
+			r.q.RefundTab.UpdatedAt.Lt(staleBefore)).
+		Order(r.q.RefundTab.ID).Limit(50).Scan(&rows)
+	return rows, err
+}
+
+// FindByRefundTxHash 扫链确认入口：from=退款钱包 的交易按哈希反查退款单
+func (r *RefundRepo) FindByRefundTxHash(ctx context.Context, txHash string) (*model.RefundTab, error) {
+	return r.q.RefundTab.WithContext(ctx).
+		Where(r.q.RefundTab.RefundTxHash.Eq(txHash)).First()
+}
+
+// FindSendingByPayee 哈希未命中时的语义兜底匹配（广播后崩溃未落哈希 / 同 nonce 替换）：
+// from 固定为退款钱包的前提下，(收款人, 代币, 金额, SENDING) 唯一指向本退款单；
+// 未命中返回 gorm.ErrRecordNotFound（调用方按异常出账告警处理）
+func (r *RefundRepo) FindSendingByPayee(ctx context.Context, payerAddr, tokenAddr, amount string) (*model.RefundTab, error) {
+	return r.q.RefundTab.WithContext(ctx).
+		Where(r.q.RefundTab.Status.Eq(consts.RefundSending),
+			r.q.RefundTab.PayerAddr.Eq(payerAddr),
+			r.q.RefundTab.TokenAddr.Eq(tokenAddr),
+			r.q.RefundTab.Amount.Eq(amount)).
+		Order(r.q.RefundTab.ID).First()
 }
 
 // ---- SweepTaskRepo 归集任务 ----
@@ -598,6 +749,44 @@ func (r *TokenRepo) ExistsEnabled(ctx context.Context, tokenAddr string) (bool, 
 	cnt, err := r.q.TokenMetaTab.WithContext(ctx).
 		Where(r.q.TokenMetaTab.TokenAddr.Eq(tokenAddr), r.q.TokenMetaTab.Enabled.Eq(1)).Count()
 	return cnt > 0, err
+}
+
+// ---- ReconcileRepo 对账结果（td_v3 §4.9：结果落库+告警；append-only）----
+
+type ReconcileRepo struct {
+	db *gorm.DB
+	q  *query.Query
+}
+
+// Insert 追加一条对账结果（每次 reconcileOnce 一行）
+func (r *ReconcileRepo) Insert(ctx context.Context, row *model.ReconcileResultTab) error {
+	return r.q.ReconcileResultTab.WithContext(ctx).Create(row)
+}
+
+// Latest 最新一条对账结果（无记录返回 nil）
+func (r *ReconcileRepo) Latest(ctx context.Context) (*model.ReconcileResultTab, error) {
+	row, err := r.q.ReconcileResultTab.WithContext(ctx).
+		Order(r.q.ReconcileResultTab.ID.Desc()).First()
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return row, nil
+}
+
+// UnbalancedToday 当日存在不平账结果（wallet_svr 结算批次冻结依据，td_v3 §4.9）
+func (r *ReconcileRepo) UnbalancedToday(ctx context.Context, now time.Time) (bool, error) {
+	dayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	cnt, err := r.q.ReconcileResultTab.WithContext(ctx).
+		Where(r.q.ReconcileResultTab.Balanced.Is(false),
+			r.q.ReconcileResultTab.RanAt.Gte(dayStart)).
+		Count()
+	if err != nil {
+		return false, err
+	}
+	return cnt > 0, nil
 }
 
 // ---- CheckpointRepo 扫链检查点 ----

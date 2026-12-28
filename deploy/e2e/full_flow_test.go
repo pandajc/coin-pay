@@ -261,30 +261,34 @@ func TestFullChainFlow(t *testing.T) {
 	t.Logf("④ 回调闭环 merchant_app PAID")
 
 	// 5. 定期归集（10s 一轮：加油→approve→归集）
+	// 2026-12-27 生命周期演进：ledger 推进 SWEEPED 时 reuse_ready_at=now 且余额已清零，
+	// release 轮（10s）会随即放回 FREE——SWEEPED 只是秒级过路状态，不可轮询；
+	// 复用地址还会按 addr LIKE 命中历史批次行。故以**本笔付款自己的** SWEEP 分录
+	// （entry_no=SWEEP:{batch}:{pay_id}，sweep.batch.confirmed 事件驱动、批次必已链上确认）为完成标志
 	deadline = time.Now().Add(90 * time.Second)
 	swept := false
-	for time.Now().Before(deadline) {
-		var st string
-		_ = db.Raw(`SELECT status FROM address_pool_tab WHERE addr = ?`, dep.DepositAddr).Scan(&st).Error
-		if st == "4" { // SWEEPED
-			swept = true
-			break
-		}
-		time.Sleep(3 * time.Second)
-	}
-	if !swept {
-		var st string
-		_ = db.Raw(`SELECT status FROM address_pool_tab WHERE addr = ?`, dep.DepositAddr).Scan(&st).Error
-		t.Fatalf("90s 内地址未 SWEEPED（当前=%s）", st)
-	}
 	var sweepTx struct {
 		Status  string `gorm:"column:status"`
 		TxHash  string `gorm:"column:tx_hash"`
 		BatchID string `gorm:"column:batch_id"`
 	}
-	_ = db.Raw(`SELECT status, tx_hash, batch_id FROM sweep_tx_tab ORDER BY id DESC LIMIT 1`).Scan(&sweepTx).Error
-	if sweepTx.Status != "CONFIRMED" {
-		t.Fatalf("sweep_tx 未确认: %+v", sweepTx)
+	for time.Now().Before(deadline) {
+		var batch string
+		_ = db.Raw(`SELECT ref_id FROM ledger_entry_tab WHERE entry_no LIKE ? LIMIT 1`,
+			"SWEEP:%:"+order.PayID).Scan(&batch).Error
+		if batch != "" {
+			_ = db.Raw(`SELECT status, tx_hash, batch_id FROM sweep_tx_tab WHERE batch_id = ?`, batch).Scan(&sweepTx).Error
+			if sweepTx.Status == "CONFIRMED" {
+				swept = true
+				break
+			}
+		}
+		time.Sleep(2 * time.Second)
+	}
+	if !swept {
+		var st string
+		_ = db.Raw(`SELECT status FROM address_pool_tab WHERE addr = ?`, dep.DepositAddr).Scan(&st).Error
+		t.Fatalf("90s 内本笔付款归集未确认（地址当前=%s sweep_tx=%+v）", st, sweepTx)
 	}
 	t.Logf("⑤ 归集完成 batch=%s tx=%s", sweepTx.BatchID, sweepTx.TxHash)
 

@@ -1,11 +1,9 @@
 Name: sign_svr
 ListenOn: 0.0.0.0:8084
 
-# 私钥库（AES-256-GCM）：目录 git 忽略，密钥本地演示默认值；生产从 KMS 注入
+# 私钥库（AES-256-GCM）：目录 git 忽略
+# **敏感配置不入本文件**（yaml 随 git 提交=明文入库），走 .env / 环境变量（见 .env.example）：
+#   SIGN_SECRET_ENC_KEY          私钥库 KEK（与首次加密密钥库的值一致）
+#   SIGN_WALLET_IMPORT_FEE       平台钱包导入私钥（ref ∈ sweep/fee/cold/refund/operator）
+#   SIGN_WALLET_IMPORT_REFUND    （本地演示=anvil 预置 key；生产走 KMS 或随机生成）
 DataDir: .data/sign_svr
-SecretEncKey: "dev-local-secret-enc-key-01"
-
-# 平台钱包导入（本地 anvil 预置地址）：
-# fee/operator = anvil key0（全局 gas 出资方 + 合约操作者），其余随机生成
-WalletImports:
-  fee: "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"

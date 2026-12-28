@@ -3,9 +3,10 @@ import { db } from "@/lib/db";
 import { merchantOrderTab, productTab } from "@/lib/schema";
 import { createPayment } from "@/lib/gateway";
 
-// POST /api/orders {productId}：创建本地订单 + 调网关建支付单（下单主流程）
+// POST /api/orders {productId, token?}：创建本地订单 + 调网关建支付单（下单主流程）
 export async function POST(req: Request) {
   let productId: number;
+  let token: string | undefined;
   try {
     const body: unknown = await req.json();
     const obj = body as Record<string, unknown>;
@@ -14,6 +15,11 @@ export async function POST(req: Request) {
       return Response.json({ error: "productId required" }, { status: 400 });
     }
     productId = v;
+    // 选币（下单页下拉）：非空字符串才传，空/缺省走网关侧 TOKEN_ADDR 默认值
+    const t = obj.token;
+    if (typeof t === "string" && t !== "" && t.length <= 64) {
+      token = t;
+    }
   } catch {
     return Response.json({ error: "invalid json" }, { status: 400 });
   }
@@ -44,7 +50,7 @@ export async function POST(req: Request) {
 
   // 3. 调网关建支付单；失败则本地订单关闭并返回 502（主流程不掩盖失败）
   try {
-    const pay = await createPayment(orderNo, product.price);
+    const pay = await createPayment(orderNo, product.price, token);
     // 支付单过期时间（订单有效期与其一致；格式非法则不存，订单页不显示倒计时）
     const parsedExp = pay.expire_at ? new Date(pay.expire_at) : null;
     const expireAt = parsedExp && !Number.isNaN(parsedExp.getTime()) ? parsedExp : null;

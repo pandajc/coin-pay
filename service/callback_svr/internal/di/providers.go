@@ -41,7 +41,16 @@ func NewHTTPClient(c config.Config) *http.Client {
 	if timeout <= 0 {
 		timeout = 5 * time.Second
 	}
-	return &http.Client{Timeout: timeout}
+	return &http.Client{
+		Timeout: timeout,
+		Transport: &http.Transport{
+			// 并发上限 32 后，默认 MaxIdleConnsPerHost=2 会导致同商家高频断连重建
+			//（每次 TLS 握手），要 ≥ 单商家可借到的最大并发
+			MaxIdleConns:        64,
+			MaxIdleConnsPerHost: 16,
+			IdleConnTimeout:     90 * time.Second,
+		},
+	}
 }
 
 func NewSecretBox(c config.Config) *secret.Box {

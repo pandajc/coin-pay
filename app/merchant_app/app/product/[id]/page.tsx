@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { productTab } from "@/lib/schema";
 import { fmtAmount } from "@/lib/format";
+import { listTokens } from "@/lib/gateway";
 import { BuyButton } from "./buy-button";
 
 export const instant = false; // 阻塞渲染：每请求实时读库
@@ -35,6 +36,10 @@ export default async function ProductPage(ctx: { params: Promise<{ id: string }>
   if (!product) notFound();
 
   const grad = GRADS[Number(product.id) % GRADS.length];
+
+  // 支持的支付代币（服务端拉网关登记代币，只展示不选择——选币在收银台/建单时已定）
+  // 拉取失败不阻塞详情页：展示通用文案
+  const payTokens = await listTokens().catch(() => []);
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-10">
@@ -100,6 +105,23 @@ export default async function ProductPage(ctx: { params: Promise<{ id: string }>
 
           {/* 购买面板 */}
           <div className="mt-auto border-t border-slate-200 pt-6 md:mt-8">
+            <p className="mb-3 flex flex-wrap items-center gap-1.5 text-xs text-slate-400">
+              {payTokens.length > 0 ? (
+                <>
+                  Accepted payment
+                  {payTokens.map((t) => (
+                    <span
+                      key={t.token_addr}
+                      className="rounded-md bg-slate-100 px-1.5 py-0.5 font-medium text-slate-600 ring-1 ring-slate-200"
+                    >
+                      {t.symbol || t.name}
+                    </span>
+                  ))}
+                </>
+              ) : (
+                "Crypto payment at checkout"
+              )}
+            </p>
             <BuyButton productId={product.id} />
           </div>
         </div>

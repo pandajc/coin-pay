@@ -33,9 +33,9 @@ func (l *GetWalletAddressLogic) GetWalletAddress(in *sign.GetWalletAddressReq) (
 	ref := strings.TrimPrefix(in.KeyRef, "wallet:")
 	if !validWalletRef(ref) {
 		return nil, status.Errorf(codes.InvalidArgument,
-			"bad key_ref %q (want wallet:sweep/fee/operator/cold)", in.KeyRef)
+			"bad key_ref %q (want wallet:sweep/fee/operator/cold/refund)", in.KeyRef)
 	}
-	imported, _ := l.svcCtx.Config.WalletImports[ref]
+	imported := svc.WalletImportHex(ref) // .env / 环境变量注入，私钥不入 yaml
 	rec, err := l.svcCtx.Keys.EnsureWallet(ref, hexToPriv(imported))
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "ensure wallet: %v", err)

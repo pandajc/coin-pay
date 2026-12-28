@@ -41,6 +41,14 @@ func newMerchantTab(db *gorm.DB, opts ...gen.DOOption) merchantTab {
 	_merchantTab.RiskLevel = field.NewInt16(tableName, "risk_level")
 	_merchantTab.CreatedAt = field.NewTime(tableName, "created_at")
 	_merchantTab.UpdatedAt = field.NewTime(tableName, "updated_at")
+	_merchantTab.CallbackDisabled = field.NewBool(tableName, "callback_disabled")
+	_merchantTab.CbRateLimit = field.NewFloat64(tableName, "cb_rate_limit")
+	_merchantTab.CbRateBurst = field.NewInt32(tableName, "cb_rate_burst")
+	_merchantTab.CbMaxConcurrency = field.NewInt32(tableName, "cb_max_concurrency")
+	_merchantTab.CbMaxOverflow = field.NewInt32(tableName, "cb_max_overflow")
+	_merchantTab.CbBreakerThreshold = field.NewInt32(tableName, "cb_breaker_threshold")
+	_merchantTab.CbBreakerBasePauseSec = field.NewInt32(tableName, "cb_breaker_base_pause_sec")
+	_merchantTab.CbBreakerMaxPauseSec = field.NewInt32(tableName, "cb_breaker_max_pause_sec")
 
 	_merchantTab.fillFieldMap()
 
@@ -50,21 +58,29 @@ func newMerchantTab(db *gorm.DB, opts ...gen.DOOption) merchantTab {
 type merchantTab struct {
 	merchantTabDo merchantTabDo
 
-	ALL              field.Asterisk
-	ID               field.Int64
-	MerchantCode     field.String
-	Name             field.String
-	APIKey           field.String
-	APISecretEnc     field.String
-	PrevAPISecretEnc field.String
-	SecretRotatedAt  field.Time
-	CallbackURL      field.String
-	FeeRate          field.String
-	PayoutAddr       field.String
-	Status           field.Int16
-	RiskLevel        field.Int16
-	CreatedAt        field.Time
-	UpdatedAt        field.Time
+	ALL                   field.Asterisk
+	ID                    field.Int64
+	MerchantCode          field.String
+	Name                  field.String
+	APIKey                field.String
+	APISecretEnc          field.String
+	PrevAPISecretEnc      field.String
+	SecretRotatedAt       field.Time
+	CallbackURL           field.String
+	FeeRate               field.String
+	PayoutAddr            field.String
+	Status                field.Int16
+	RiskLevel             field.Int16
+	CreatedAt             field.Time
+	UpdatedAt             field.Time
+	CallbackDisabled      field.Bool
+	CbRateLimit           field.Float64
+	CbRateBurst           field.Int32
+	CbMaxConcurrency      field.Int32
+	CbMaxOverflow         field.Int32
+	CbBreakerThreshold    field.Int32
+	CbBreakerBasePauseSec field.Int32
+	CbBreakerMaxPauseSec  field.Int32
 
 	fieldMap map[string]field.Expr
 }
@@ -95,6 +111,14 @@ func (m *merchantTab) updateTableName(table string) *merchantTab {
 	m.RiskLevel = field.NewInt16(table, "risk_level")
 	m.CreatedAt = field.NewTime(table, "created_at")
 	m.UpdatedAt = field.NewTime(table, "updated_at")
+	m.CallbackDisabled = field.NewBool(table, "callback_disabled")
+	m.CbRateLimit = field.NewFloat64(table, "cb_rate_limit")
+	m.CbRateBurst = field.NewInt32(table, "cb_rate_burst")
+	m.CbMaxConcurrency = field.NewInt32(table, "cb_max_concurrency")
+	m.CbMaxOverflow = field.NewInt32(table, "cb_max_overflow")
+	m.CbBreakerThreshold = field.NewInt32(table, "cb_breaker_threshold")
+	m.CbBreakerBasePauseSec = field.NewInt32(table, "cb_breaker_base_pause_sec")
+	m.CbBreakerMaxPauseSec = field.NewInt32(table, "cb_breaker_max_pause_sec")
 
 	m.fillFieldMap()
 
@@ -121,7 +145,7 @@ func (m *merchantTab) GetFieldByName(fieldName string) (field.OrderExpr, bool) {
 }
 
 func (m *merchantTab) fillFieldMap() {
-	m.fieldMap = make(map[string]field.Expr, 14)
+	m.fieldMap = make(map[string]field.Expr, 22)
 	m.fieldMap["id"] = m.ID
 	m.fieldMap["merchant_code"] = m.MerchantCode
 	m.fieldMap["name"] = m.Name
@@ -136,6 +160,14 @@ func (m *merchantTab) fillFieldMap() {
 	m.fieldMap["risk_level"] = m.RiskLevel
 	m.fieldMap["created_at"] = m.CreatedAt
 	m.fieldMap["updated_at"] = m.UpdatedAt
+	m.fieldMap["callback_disabled"] = m.CallbackDisabled
+	m.fieldMap["cb_rate_limit"] = m.CbRateLimit
+	m.fieldMap["cb_rate_burst"] = m.CbRateBurst
+	m.fieldMap["cb_max_concurrency"] = m.CbMaxConcurrency
+	m.fieldMap["cb_max_overflow"] = m.CbMaxOverflow
+	m.fieldMap["cb_breaker_threshold"] = m.CbBreakerThreshold
+	m.fieldMap["cb_breaker_base_pause_sec"] = m.CbBreakerBasePauseSec
+	m.fieldMap["cb_breaker_max_pause_sec"] = m.CbBreakerMaxPauseSec
 }
 
 func (m merchantTab) clone(db *gorm.DB) merchantTab {

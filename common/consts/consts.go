@@ -76,6 +76,21 @@ const (
 	MismatchOrderClosed  = "ORDER_CLOSED"
 )
 
+// ---- 退款申请状态（refund_tab.status，晚付异常订单退款状态机）----
+// 申请受理(PENDING) → 退款交易已广播(SENDING) → 扫链确认已上链(CONFIRMED)；异常转 FAILED
+const (
+	RefundPending   = "PENDING"   // 初始化：申请已受理待发送
+	RefundSending   = "SENDING"   // 退款交易已发送（refund_tx_hash 已落库，等扫链确认）
+	RefundConfirmed = "CONFIRMED" // 已上链：扫链按 from=退款钱包 命中 refund_tx_hash
+	RefundFailed    = "FAILED"    // 失败/人工核对（如 stale SENDING）
+)
+
+// refund_no 前缀（refund_no = REF:{pay_id}，确定性幂等）
+const RefundNoPrefix = "REF:"
+
+// 退款 stale 阈值：SENDING 超过此时长未确认 → 日志告警转人工（不做自动重置，防双花语义模糊）
+const RefundStaleMinutes int64 = 30
+
 // ---- 结算批次状态（settlement_batch_tab.status，td_v3 §8.3）----
 const (
 	BatchGenerated = "GENERATED"
@@ -111,6 +126,8 @@ const (
 	AcctAggregate      int16 = 5 // AGGREGATE（归集钱包）
 	AcctDepositTransit int16 = 6 // DEPOSIT_TRANSIT（收款地址在途，平台级）
 	AcctGasStation     int16 = 7 // GAS_STATION（手续费钱包，按 currency=native）
+	AcctRefundPayable  int16 = 8 // REFUND_PAYABLE（对付款人负债：晚付到账待退款）
+	AcctRefundWallet   int16 = 9 // REFUND_WALLET（退款钱包资产；注资不入账，分录口径）
 )
 
 // 分录方向
@@ -127,15 +144,19 @@ const (
 	EntrySweepOut  = "SWEEP_OUT" // 热→归集钱包
 	EntryVaultIn   = "VAULT_IN"  // 归集钱包→冷钱包
 	EntrySettleOut = "SETTLE_OUT"
+	EntryRefundIn  = "REFUND_IN"  // 晚付到账（订单终态后原地址收款，待退款负债）
+	EntryRefundOut = "REFUND_OUT" // 退款出金（wallet:refund → 原支付者）
 )
 
 // entry_no 幂等前缀（td_v3 §5.13）
 const (
-	EntryNoPayIn  = "PAYIN:"  // PAYIN:{pay_id}（借/贷两腿同号，uk=(entry_no,direction)）
-	EntryNoFee    = "FEE:"    // FEE:{pay_id}
-	EntryNoSweep  = "SWEEP:"  // SWEEP:{batch_id}:{address_id}
-	EntryNoGas    = "GAS:"    // GAS:{batch_id}
-	EntryNoSettle = "SETTLE:" // SETTLE:{batch_no}
+	EntryNoPayIn     = "PAYIN:"     // PAYIN:{pay_id}（借/贷两腿同号，uk=(entry_no,direction)）
+	EntryNoFee       = "FEE:"       // FEE:{pay_id}
+	EntryNoSweep     = "SWEEP:"     // SWEEP:{batch_id}:{address_id}
+	EntryNoGas       = "GAS:"       // GAS:{batch_id}
+	EntryNoSettle    = "SETTLE:"    // SETTLE:{batch_no}
+	EntryNoRefundIn  = "REFUNDIN:"  // REFUNDIN:{tx_hash}（一晚付交易一入账）
+	EntryNoRefundOut = "REFUNDOUT:" // REFUNDOUT:{pay_id}（refund_tab pay_id 唯一）
 )
 
 // 原生币币种标识（ledger GAS_STATION 账户 currency）
@@ -149,10 +170,11 @@ const (
 	WalletRefFee      = "fee"      // 手续费钱包（operator 默认兼任）
 	WalletRefOperator = "operator" // 独立合约操作者（可选）
 	WalletRefCold     = "cold"     // 冷钱包
+	WalletRefRefund   = "refund"   // 退款出金钱包（固定单一来源：扫链按 from 识别退款交易）
 )
 
 // 平台钱包 key_ref 全集（wallet:{ref}）
-var WalletRefs = []string{WalletRefSweep, WalletRefFee, WalletRefOperator, WalletRefCold}
+var WalletRefs = []string{WalletRefSweep, WalletRefFee, WalletRefOperator, WalletRefCold, WalletRefRefund}
 
 // ---- 事件类型（mq 信封 event_type）----
 const (

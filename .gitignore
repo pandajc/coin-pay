@@ -1,5 +1,10 @@
 contracts/lib
 
+# 敏感配置：私钥/密钥一律走 .env（模板见各处 .env.example；生产走 KMS 注入环境变量）
+.env
+.env.*
+!.env.example
+
 bin/
 logs/
 .pids/

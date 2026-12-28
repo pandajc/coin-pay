@@ -57,7 +57,8 @@ export function QrCard({ value, address, onCopy }: Props) {
         </button>
       </div>
       <p className="mt-2 text-center text-[11px] text-slate-500">
-        Scan the QR with a mobile wallet, or copy the address into your wallet
+        Scan with a mobile wallet to prefill the transfer. If your wallet only fills the address,
+        send the exact amount shown above to it
       </p>
     </section>
   );

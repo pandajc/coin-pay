@@ -1,16 +1,18 @@
 // callback_svr：回调投递 worker（td_v3 §7.2）
-// 消费 Kafka payment.confirmed → callback_log_tab（幂等）→ 签名 POST 商家端点
+// 消费 Kafka payment.confirmed → callback_log_tab（幂等）→ 首投 goroutine 立即投递（消费解耦）
 //
-//	→ 2xx SUCCESS / 退避重试（DB 扫描 next_retry_at）/ 死信 DEAD
+//	→ 2xx SUCCESS / 失败退避（next_retry_at 间隔表）/ 票满调度退避 / 商家熔断 / 死信 DEAD
 package main
 
 import (
 	"context"
 	"flag"
 	"fmt"
+	"os"
 	"time"
 
 	"coin-pay/common/mq"
+	"coin-pay/common/secret"
 	"coin-pay/service/callback_svr/internal/config"
 	"coin-pay/service/callback_svr/internal/deliver"
 	"coin-pay/service/callback_svr/internal/di"
@@ -24,8 +26,14 @@ var configFile = flag.String("f", "etc/callback_svr.yaml", "the config file")
 func main() {
 	flag.Parse()
 
+	// 敏感配置 .env / 环境变量注入（env 覆盖 yaml dev 默认值）：SECRET_ENC_KEY（api_secret KEK）
+	secret.LoadDotEnv(".env", "service/callback_svr/.env", "../../.env")
+
 	var c config.Config
 	conf.MustLoad(*configFile, &c)
+	if v := os.Getenv("SECRET_ENC_KEY"); v != "" {
+		c.SecretEncKey = v
+	}
 	if c.Log.Level != "" || c.Log.Encoding != "" {
 		logx.MustSetup(c.Log)
 	}
@@ -50,13 +58,13 @@ func main() {
 	} else if n > 0 {
 		logx.Infof("recovery: reset %d stale DELIVERING rows", n)
 	}
-	if n, err := d.ScanDue(ctx); err == nil {
+	if n, err := d.Tick(ctx); err == nil {
 		logx.Infof("recovery: drove %d deliveries", n)
 	} else {
 		logx.Errorf("recovery scan: %v", err)
 	}
 
-	// 重试/恢复扫描器
+	// 重试/兜底派发器（到期扫描 + 两轮票闸派发 + 调度退避）
 	go func() {
 		interval := time.Duration(c.ScanIntervalMs) * time.Millisecond
 		if interval <= 0 {
@@ -69,7 +77,7 @@ func main() {
 			case <-ctx.Done():
 				return
 			case <-t.C:
-				n, err := d.ScanDue(ctx)
+				n, err := d.Tick(ctx)
 				if err != nil {
 					logx.Errorf("retry scan: %v", err)
 				} else if n > 0 {

@@ -67,8 +67,8 @@ type hmacQueryer struct {
 	q *query.Query
 }
 
-func (h hmacQueryer) MerchantByKey(key string) (int64, string, string, int16, error) {
-	mt, err := h.q.MerchantTab.WithContext(context.Background()).
+func (h hmacQueryer) MerchantByKey(ctx context.Context, key string) (int64, string, string, int16, error) {
+	mt, err := h.q.MerchantTab.WithContext(ctx).
 		Where(h.q.MerchantTab.APIKey.Eq(key)).First()
 	if err != nil {
 		return 0, "", "", 0, err

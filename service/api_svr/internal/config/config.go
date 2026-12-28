@@ -35,4 +35,7 @@ type Config struct {
 
 	// 收银台访问凭证密钥（空 = 不校验 t 参数，本地开发友好）
 	CashierSecret string `json:",optional"`
+
+	// 收银台入口地址（建单响应 cashier_url 拼接用；配置了 CashierSecret 时自动附 ?t= 凭证）
+	CashierBaseUrl string `json:",default=http://localhost:8088"`
 }

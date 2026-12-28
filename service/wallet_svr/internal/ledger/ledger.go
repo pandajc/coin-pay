@@ -1,4 +1,4 @@
-// Package ledger 复式账本（td_v3 §4.8/§4.10）+ 归集结果落地
+// Package ledger 复式账本（td_v3 §4.8/§4.10）+ 归集结果落地 + 退款记账
 //
 // 事件驱动（2026-12-21 架构：chain_svr 判定与执行，wallet_svr 管账与地址）：
 //
@@ -10,8 +10,16 @@
 //	  SWEEP_OUT   借 AGGREGATE(5) / 贷 DEPOSIT_TRANSIT(6)          每地址归集额
 //	  GAS_COST    借 EXPENSE_GAS(4) / 贷 GAS_STATION(7)            批次实耗 gas（平台承担）
 //
+// 退款记账轮（RefundBookingRound，cron 兜底式拉取——记账是最终一致，无需事件链路）：
+//
+//	REFUND_IN   借 DEPOSIT_TRANSIT(6) / 贷 REFUND_PAYABLE(8)     晚付到账（ORDER_CLOSED 回执）
+//	REFUND_OUT  借 REFUND_PAYABLE(8) / 贷 REFUND_WALLET(9)       退款出金（refund CONFIRMED）
+//	（平台账户沿用"只记分录不动余额"口径；REFUND_PAYABLE 余额=未退完的付款人负债，
+//	  REFUND_WALLET 余额恒 0——注资不入账，出金分录负余额风险由对账豁免口径说明）
+//
 // 幂等：entry_no 单字段唯一（PAYIN:{pay_id} / FEE:{pay_id} / SWEEP:{batch}:{addrID} /
-// GAS:{batch}），重复消费被唯一索引拦截。金额大数运算（18 位 wei 定点），手续费向零取整。
+// GAS:{batch} / REFUNDIN:{tx_hash} / REFUNDOUT:{pay_id}），重复消费被唯一索引拦截。
+// 金额大数运算（18 位 wei 定点），手续费向零取整。
 package ledger
 
 import (
@@ -287,6 +295,131 @@ func (l *Ledger) onSweepConfirmed(ctx context.Context, pl SweepBatchPayload) err
 	return nil
 }
 
+// ---- 退款记账轮（晚付异常退款，td_v3 §10.1；2026-12-27 补齐 ledger 缺口）----
+
+// RefundBookingRound 退款双段记账（cron 周期调用，幂等可重入）：
+//
+//	REFUND_IN：tx_receipt MISMATCH(ORDER_CLOSED) 且未记账的晚付到账 →
+//	           借 DEPOSIT_TRANSIT / 贷 REFUND_PAYABLE（对付款人负债）；
+//	           记账完成回写 receipt.processed=1（该状态行此标志本就未用，作记账书签防重复扫描）
+//	REFUND_OUT：refund_tab CONFIRMED（扫链已确认上链）且未记账 →
+//	           借 REFUND_PAYABLE / 贷 REFUND_WALLET（出金钱包资产）；
+//	           pay_id 唯一 ⇒ REFUNDOUT:{pay_id} 天然一单一账
+//
+// 多笔晚付只退一笔的场景：REFUND_PAYABLE 留存差额 = 仍未退付的负债（语义自洽）。
+func (l *Ledger) RefundBookingRound(ctx context.Context) error {
+	inN, err := l.bookRefundIns(ctx)
+	if err != nil {
+		return fmt.Errorf("refund_in: %w", err)
+	}
+	outN, err := l.bookRefundOuts(ctx)
+	if err != nil {
+		return fmt.Errorf("refund_out: %w", err)
+	}
+	if inN+outN > 0 {
+		logx.Infof("[ledger] 退款记账 REFUND_IN=%d REFUND_OUT=%d", inN, outN)
+	}
+	return nil
+}
+
+// bookRefundIns 晚付到账入账（ORDER_CLOSED 回执 → REFUND_IN）
+func (l *Ledger) bookRefundIns(ctx context.Context) (int, error) {
+	q := l.q
+	var rows []model.TxReceiptTab
+	err := q.TxReceiptTab.WithContext(ctx).
+		Where(q.TxReceiptTab.Status.Eq(consts.ReceiptMismatch),
+			q.TxReceiptTab.MismatchReason.Eq(consts.MismatchOrderClosed),
+			q.TxReceiptTab.BoundPayID.Neq(""),
+			q.TxReceiptTab.Processed.Eq(0)).
+		Order(q.TxReceiptTab.ID).Limit(200).
+		Scan(&rows)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, r := range rows {
+		entryNo := consts.EntryNoRefundIn + r.TxHash
+		amt, pErr := chain.Decimal18ToWei(r.Amount)
+		if pErr != nil {
+			return n, fmt.Errorf("receipt %s amount %q: %w", r.TxHash, r.Amount, pErr)
+		}
+		err = l.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			if exists, dErr := l.entryExists(ctx, tx, entryNo); dErr != nil || exists {
+				return dErr // 已记账（幂等跳过）
+			}
+			transit, aErr := l.account(ctx, tx, 0, consts.AcctDepositTransit, currencyOf(r.TokenAddr))
+			if aErr != nil {
+				return aErr
+			}
+			payable, aErr := l.account(ctx, tx, 0, consts.AcctRefundPayable, currencyOf(r.TokenAddr))
+			if aErr != nil {
+				return aErr
+			}
+			if err := l.entry(ctx, tx, entryNo, transit, consts.DirectionDebit, amt, consts.EntryRefundIn,
+				"PAYMENT", r.BoundPayID, fmt.Sprintf("tx=%s from=%s 晚付到账待退款", r.TxHash, r.FromAddr)); err != nil {
+				return err
+			}
+			return l.entry(ctx, tx, entryNo, payable, consts.DirectionCredit, amt, consts.EntryRefundIn,
+				"PAYMENT", r.BoundPayID, fmt.Sprintf("pay=%s 付款人负债", r.BoundPayID))
+		})
+		if err != nil {
+			return n, err
+		}
+		if _, err := q.TxReceiptTab.WithContext(ctx).
+			Where(q.TxReceiptTab.TxHash.Eq(r.TxHash)).
+			Updates(model.TxReceiptTab{Processed: 1}); err != nil {
+			return n, err
+		}
+		n++
+	}
+	return n, nil
+}
+
+// bookRefundOuts 退款出金出账（refund CONFIRMED → REFUND_OUT）
+func (l *Ledger) bookRefundOuts(ctx context.Context) (int, error) {
+	q := l.q
+	var rows []model.RefundTab
+	err := q.RefundTab.WithContext(ctx).
+		Where(q.RefundTab.Status.Eq(consts.RefundConfirmed)).
+		Order(q.RefundTab.ID).Limit(200).
+		Scan(&rows)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, r := range rows {
+		entryNo := consts.EntryNoRefundOut + r.PayID
+		amt, pErr := chain.Decimal18ToWei(r.Amount)
+		if pErr != nil {
+			return n, fmt.Errorf("refund %s amount %q: %w", r.RefundNo, r.Amount, pErr)
+		}
+		err = l.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			if exists, dErr := l.entryExists(ctx, tx, entryNo); dErr != nil || exists {
+				return dErr // 已记账（幂等跳过）
+			}
+			payable, aErr := l.account(ctx, tx, 0, consts.AcctRefundPayable, currencyOf(r.TokenAddr))
+			if aErr != nil {
+				return aErr
+			}
+			walletAcct, aErr := l.account(ctx, tx, 0, consts.AcctRefundWallet, currencyOf(r.TokenAddr))
+			if aErr != nil {
+				return aErr
+			}
+			if err := l.entry(ctx, tx, entryNo, payable, consts.DirectionDebit, amt, consts.EntryRefundOut,
+				"REFUND", r.RefundNo, fmt.Sprintf("pay=%s 冲销付款人负债", r.PayID)); err != nil {
+				return err
+			}
+			return l.entry(ctx, tx, entryNo, walletAcct, consts.DirectionCredit, amt, consts.EntryRefundOut,
+				"REFUND", r.RefundNo, fmt.Sprintf("to=%s tx=%s wallet:refund 出金（注资不入账）", r.PayerAddr, r.RefundTxHash))
+		})
+		if err != nil {
+			return n, err
+		}
+		n++
+	}
+	return n, nil
+}
+
 // ---- 账户与分录基础操作 ----
 
 // account get-or-create（事务内 FOR UPDATE 锁行，防并发建户/并发余额更新）
@@ -410,8 +543,18 @@ type SettlementBatchPayload struct {
 }
 
 // GenerateSettlementBatches 每轮：商户 pending>0 → 全额流转 Available → 建 GENERATED 批次 → 发事件
+// 前置冻结检查（td_v3 §4.9）：当日对账不平账（reconcile_result_tab 最新判定）→ 跳过本轮生成
 // （演示口径：total = pending 余额 + 该商户 FEE_DEDUCT 汇总；net = pending）
 func (l *Ledger) GenerateSettlementBatches(ctx context.Context) error {
+	frozen, err := l.repo.Reconcile.UnbalancedToday(ctx, time.Now())
+	if err != nil {
+		return fmt.Errorf("冻结检查: %w", err)
+	}
+	if frozen {
+		logx.Errorf("[ledger] 当日对账不平账 → 冻结新结算批次生成（待运营介入恢复平衡）")
+		return nil
+	}
+
 	rows, err := l.repo.Ledger.MerchantPendingRows(ctx)
 	if err != nil {
 		return err
@@ -460,7 +603,7 @@ func (l *Ledger) GenerateSettlementBatches(ctx context.Context) error {
 			BatchNo: batchNo, MerchantID: r.MerchantID, Currency: r.Currency,
 			Total: chain.WeiToDecimal18(totalWei), Fee: chain.WeiToDecimal18(feeWei),
 			Net: r.Pending, PayoutAddr: payout,
-		}); err == nil {
+		}); err == nil && l.broker != nil { // broker 可空（单测环境），生产路径必注入
 			if err := l.broker.Publish(ctx, mq.TopicName("settlement.batch"), evt); err != nil {
 				logx.Errorf("[ledger] publish settlement.batch %s: %v（settle 轮询兜底）", batchNo, err)
 			}

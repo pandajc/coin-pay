@@ -12,20 +12,28 @@ const TableNameMerchantTab = "merchant_tab"
 
 // MerchantTab mapped from table <merchant_tab>
 type MerchantTab struct {
-	ID               int64      `gorm:"column:id;primaryKey;autoIncrement:true" json:"id"`
-	MerchantCode     string     `gorm:"column:merchant_code;not null" json:"merchant_code"`
-	Name             string     `gorm:"column:name;not null" json:"name"`
-	APIKey           string     `gorm:"column:api_key;not null" json:"api_key"`
-	APISecretEnc     string     `gorm:"column:api_secret_enc;not null" json:"api_secret_enc"`
-	PrevAPISecretEnc string     `gorm:"column:prev_api_secret_enc;not null" json:"prev_api_secret_enc"`
-	SecretRotatedAt  *time.Time `gorm:"column:secret_rotated_at" json:"secret_rotated_at"`
-	CallbackURL      string     `gorm:"column:callback_url;not null" json:"callback_url"`
-	FeeRate          string     `gorm:"column:fee_rate;not null" json:"fee_rate"`
-	PayoutAddr       string     `gorm:"column:payout_addr;not null" json:"payout_addr"`
-	Status           int16      `gorm:"column:status;not null;default:1" json:"status"`
-	RiskLevel        int16      `gorm:"column:risk_level;not null;default:1" json:"risk_level"`
-	CreatedAt        time.Time  `gorm:"column:created_at;not null;default:now()" json:"created_at"`
-	UpdatedAt        time.Time  `gorm:"column:updated_at;not null;default:now()" json:"updated_at"`
+	ID                    int64      `gorm:"column:id;primaryKey;autoIncrement:true" json:"id"`
+	MerchantCode          string     `gorm:"column:merchant_code;not null" json:"merchant_code"`
+	Name                  string     `gorm:"column:name;not null" json:"name"`
+	APIKey                string     `gorm:"column:api_key;not null" json:"api_key"`
+	APISecretEnc          string     `gorm:"column:api_secret_enc;not null" json:"api_secret_enc"`
+	PrevAPISecretEnc      string     `gorm:"column:prev_api_secret_enc;not null" json:"prev_api_secret_enc"`
+	SecretRotatedAt       *time.Time `gorm:"column:secret_rotated_at" json:"secret_rotated_at"`
+	CallbackURL           string     `gorm:"column:callback_url;not null" json:"callback_url"`
+	FeeRate               string     `gorm:"column:fee_rate;not null" json:"fee_rate"`
+	PayoutAddr            string     `gorm:"column:payout_addr;not null" json:"payout_addr"`
+	Status                int16      `gorm:"column:status;not null;default:1" json:"status"`
+	RiskLevel             int16      `gorm:"column:risk_level;not null;default:1" json:"risk_level"`
+	CreatedAt             time.Time  `gorm:"column:created_at;not null;default:now()" json:"created_at"`
+	UpdatedAt             time.Time  `gorm:"column:updated_at;not null;default:now()" json:"updated_at"`
+	CallbackDisabled      bool       `gorm:"column:callback_disabled;not null" json:"callback_disabled"`
+	CbRateLimit           float64    `gorm:"column:cb_rate_limit;not null" json:"cb_rate_limit"`
+	CbRateBurst           int32      `gorm:"column:cb_rate_burst;not null" json:"cb_rate_burst"`
+	CbMaxConcurrency      int32      `gorm:"column:cb_max_concurrency;not null" json:"cb_max_concurrency"`
+	CbMaxOverflow         int32      `gorm:"column:cb_max_overflow;not null" json:"cb_max_overflow"`
+	CbBreakerThreshold    int32      `gorm:"column:cb_breaker_threshold;not null" json:"cb_breaker_threshold"`
+	CbBreakerBasePauseSec int32      `gorm:"column:cb_breaker_base_pause_sec;not null" json:"cb_breaker_base_pause_sec"`
+	CbBreakerMaxPauseSec  int32      `gorm:"column:cb_breaker_max_pause_sec;not null" json:"cb_breaker_max_pause_sec"`
 }
 
 // TableName MerchantTab's table name

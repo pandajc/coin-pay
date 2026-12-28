@@ -34,6 +34,7 @@ type (
 	PaymentResp {
 		PayId           string `json:"pay_id"`
 		Status          string `json:"status"`
+		MerchantId      int64  `json:"merchant_id"`
 		MerchantOrderNo string `json:"merchant_order_no"`
 		ExpectedAmount  string `json:"expected_amount"`
 		PaidAmount      string `json:"paid_amount"`
@@ -41,10 +42,39 @@ type (
 		Token           string `json:"token"`
 		ChainId         int64  `json:"chain_id"`
 		ExpireAt        string `json:"expire_at"`
+		Refundable      bool   `json:"refundable"`
+		RefundStatus    string `json:"refund_status,optional"`
 	}
 	CashierGetPaymentReq {
 		PayId string `path:"payId"`
 		Token string `form:"t,optional"`
+	}
+	// 退款申请公共参数（用户 EIP-712 签名的 CoinPayRefund 消息，common/eip712）
+	RefundParams {
+		MerchantId      int64  `json:"merchant_id"`
+		MerchantOrderNo string `json:"merchant_order_no"`
+		Payer           string `json:"payer"`
+		Nonce           string `json:"nonce"`
+		Timestamp       int64  `json:"timestamp"`
+		CoinPayRefund   bool   `json:"coin_pay_refund"`
+		Signature       string `json:"signature"`
+	}
+	MerchantRefundReq {
+		PayId string `path:"payId"`
+		RefundParams
+	}
+	CashierRefundReq {
+		PayId string `path:"payId"`
+		Token string `form:"t,optional"`
+		RefundParams
+	}
+	RefundResp {
+		RefundNo   string `json:"refund_no"`
+		PayId      string `json:"pay_id"`
+		Status     string `json:"status"` // PENDING/SENDING/CONFIRMED/FAILED
+		Amount     string `json:"amount"`
+		Payer      string `json:"payer"`
+		Idempotent bool   `json:"idempotent"`
 	}
 	AdminCreateMerchantReq {
 		Name        string `json:"name"`
@@ -111,6 +141,10 @@ service api_svr {
 	@doc "商家取消支付单（仅 WAITING_PAYMENT 可取消；取消后地址进入复用冷却）"
 	@handler CancelPayment
 	post /payments/:payId/cancel (CancelPaymentReq) returns (CancelPaymentResp)
+
+	@doc "商家提交退款申请（晚付异常订单；用户 EIP-712 签名，签名者须为原支付钱包）"
+	@handler RefundPayment
+	post /payments/:payId/refund (MerchantRefundReq) returns (RefundResp)
 }
 
 @server (
@@ -121,6 +155,10 @@ service api_svr {
 	@doc "收银台轮询支付状态（短期访问凭证，不带商户密钥）"
 	@handler CashierGetPayment
 	get /payments/:payId (CashierGetPaymentReq) returns (PaymentResp)
+
+	@doc "收银台提交退款申请（支付页退款按钮；真实鉴权=用户 EIP-712 签名，签名者须为原支付钱包）"
+	@handler CashierRefundPayment
+	post /payments/:payId/refund (CashierRefundReq) returns (RefundResp)
 }
 
 @server (

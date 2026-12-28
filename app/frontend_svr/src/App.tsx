@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { fetchPayment, fetchTokens, type Payment, type TokenMeta } from "./api";
+import { parseUnits } from "viem";
+import { fetchPayment, fetchTokens, type Payment, type RefundResp, type TokenMeta } from "./api";
 import { PANEL_TEXT, TERMINAL_TOAST, viewOfStatus, type StatusView } from "./status";
 import { copyText, fmtAmount, isValidHttpUrl, shorten } from "./util";
 import { Countdown } from "./components/Countdown";
 import { PayWithWallet } from "./components/PayWithWallet";
 import { QrCard } from "./components/QrCard";
+import { RefundPanel } from "./components/RefundPanel";
 import { StatusSteps } from "./components/StatusSteps";
-import { TokenPicker } from "./components/TokenPicker";
 import { Toast, useToast } from "./components/Toast";
 
 const POLL_MS = 3000;
@@ -23,8 +24,6 @@ export default function App() {
   const [terminal, setTerminal] = useState<string | null>(null);
   const [netError, setNetError] = useState(false);
   const [tokens, setTokens] = useState<TokenMeta[]>([]);
-  const [selectedToken, setSelectedToken] = useState(""); // 单选（合约地址；空=跟随订单代币）
-  const [payRevealed, setPayRevealed] = useState(false); // 选币确认后才展示钱包/二维码
   const { msg, show } = useToast();
 
   // 轮询：立即查一次 + 3s 间隔；命中终态停止并 toast
@@ -81,14 +80,8 @@ export default function App() {
     );
   }, [tokens, payment]);
 
-  // 单选与订单代币一致性：一单多币=换汇（不做），非订单代币禁用支付
-  const effSelected = selectedToken || payment?.token || "";
-  const isOrderToken =
-    !!payment && effSelected.toLowerCase() === (payment.token ?? "").toLowerCase();
-  const labelFor = (addr: string): string => {
-    const m = tokens.find((t) => t.token_addr?.toLowerCase() === addr.toLowerCase());
-    return m?.name || m?.symbol || shorten(addr, 6, 4);
-  };
+  // 一单锁定一币（金额按该代币计价，监听地址绑定该代币；换汇=不做）
+  // → 收银台不提供换币选择，直接按订单代币展示支付控件
 
   // 展示名：优先 token 名（如 TokenA），其次 symbol，元数据缺失才退地址缩写
   const displayName =
@@ -104,11 +97,20 @@ export default function App() {
     return Number.isNaN(t.getTime()) ? null : t;
   }, [payment?.expire_at]);
 
+  // EIP-681 ERC20 转账 URI：ethereum:{代币合约}@{chainId}/transfer?address={收款地址}&uint256={最小单位金额}
+  // 钱包扫码直接预填代币/收款方/金额；amount= 形态是原生币语义（且要求 wei 单位），扫不出代币和数额
   const qrValue = useMemo(() => {
-    if (!payment?.deposit_addr) return "";
-    const amount = payment.expected_amount || "";
-    return `ethereum:${payment.deposit_addr}${amount ? `?amount=${amount}` : ""}`;
-  }, [payment?.deposit_addr, payment?.expected_amount]);
+    if (!payment?.deposit_addr || !payment?.token) return "";
+    const base = `ethereum:${payment.token}@${payment.chain_id}/transfer?address=${payment.deposit_addr}`;
+    if (!payment.expected_amount) return base;
+    let raw: string;
+    try {
+      raw = parseUnits(payment.expected_amount, decimals).toString();
+    } catch {
+      return base; // 金额格式异常：退化为无金额 URI，钱包侧手输数额
+    }
+    return `${base}&uint256=${raw}`;
+  }, [payment?.deposit_addr, payment?.token, payment?.chain_id, payment?.expected_amount, decimals]);
 
   async function onCopyAddr() {
     if (!payment?.deposit_addr) {
@@ -122,6 +124,11 @@ export default function App() {
     if (isValidHttpUrl(redirect)) {
       window.location.href = redirect;
     }
+  }
+
+  // 退款申请成功：轮询在终态已停，本地直接落退款状态（按钮让位于状态文案）
+  function onRefunded(resp: RefundResp) {
+    setPayment((prev) => (prev ? { ...prev, refundable: false, refund_status: resp.status } : prev));
   }
 
   // 缺参：不轮询，仅提示
@@ -194,9 +201,18 @@ export default function App() {
           <p className="mt-1 text-[11px] text-emerald-200/60">
             Your order is complete. Thanks for your purchase!
           </p>
+          {isValidHttpUrl(redirect) && (
+            <button
+              type="button"
+              onClick={onBack}
+              className="mt-3 w-full rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-emerald-400"
+            >
+              Back to merchant
+            </button>
+          )}
         </section>
       ) : expiredLike ? (
-        // 过期/关单面板：固定文案 + 返回商户（有 redirect 才显示按钮）
+        // 过期/关单面板：关单单+晚付异常 → 退款面板；其余固定文案 + 返回商户
         <section className="space-y-3 rounded-xl bg-slate-800/40 p-5 text-center ring-1 ring-slate-700/60">
           <svg
             viewBox="0 0 24 24"
@@ -211,9 +227,19 @@ export default function App() {
             <path d="m9 9 6 6" />
             <path d="m15 9-6 6" />
           </svg>
-          <p className="text-xs leading-relaxed text-slate-400">
-            {PANEL_TEXT[terminal] ?? PANEL_TEXT.EXPIRED}
-          </p>
+          {payment?.status === "CLOSED" && (payment.refundable || payment.refund_status) ? (
+            <RefundPanel
+              payment={payment}
+              cashierToken={cashierToken}
+              symbol={displayName}
+              showToast={show}
+              onRefunded={onRefunded}
+            />
+          ) : (
+            <p className="text-xs leading-relaxed text-slate-400">
+              {PANEL_TEXT[terminal] ?? PANEL_TEXT.EXPIRED}
+            </p>
+          )}
           {isValidHttpUrl(redirect) && (
             <button
               type="button"
@@ -225,52 +251,21 @@ export default function App() {
           )}
         </section>
       ) : (
-        // 支付中：选币 → 支付按钮 →（确认后）倒计时 + 钱包按钮 + 二维码
+        // 支付中：直接展示支付控件（倒计时 + 钱包按钮 + 二维码），代币已随订单锁定
         <section className="space-y-4">
           {isReceived && (
             <div className="rounded-lg bg-amber-500/10 px-3 py-2 text-center text-xs text-amber-300 ring-1 ring-amber-400/30">
               Transfer detected — waiting for block confirmations…
             </div>
           )}
-          <TokenPicker
-            tokens={tokens}
-            orderToken={payment?.token ?? ""}
-            selected={effSelected}
-            onChange={(addr) => {
-              setSelectedToken(addr);
-              setPayRevealed(false); // 换选代币回到未确认态
-            }}
-            labelFor={labelFor}
+          <Countdown expireAt={isTerminal ? null : expireAt} />
+          <PayWithWallet
+            payment={payment ?? EMPTY_PAYMENT}
+            symbol={displayName}
+            decimals={decimals}
+            showToast={show}
           />
-          {payRevealed ? (
-            <>
-              <Countdown expireAt={isTerminal ? null : expireAt} />
-              <PayWithWallet
-                payment={payment ?? EMPTY_PAYMENT}
-                symbol={displayName}
-                decimals={decimals}
-                showToast={show}
-              />
-              <QrCard value={qrValue} address={payment?.deposit_addr ?? ""} onCopy={onCopyAddr} />
-            </>
-          ) : (
-            <div className="space-y-2">
-              {!isOrderToken && (
-                <div className="rounded-lg bg-amber-500/10 px-3 py-2 text-center text-xs text-amber-300 ring-1 ring-amber-400/30">
-                  This order accepts{" "}
-                  <span className="font-semibold">{displayName || "the listed token"}</span> only
-                </div>
-              )}
-              <button
-                type="button"
-                onClick={() => setPayRevealed(true)}
-                disabled={!isOrderToken}
-                className="w-full rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-500/25 transition enabled:hover:from-indigo-400 enabled:hover:to-violet-400 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Pay with {labelFor(effSelected)}
-              </button>
-            </div>
-          )}
+          <QrCard value={qrValue} address={payment?.deposit_addr ?? ""} onCopy={onCopyAddr} />
         </section>
       )}
 
@@ -282,8 +277,8 @@ export default function App() {
       )}
 
       <footer className="text-center text-[11px] text-slate-600">
-        Please complete payment before the countdown ends. Only the selected chain and token are
-        accepted
+        Please complete payment before the countdown ends. Send only the order&apos;s token on the
+        shown chain
       </footer>
 
       <Toast msg={msg} />

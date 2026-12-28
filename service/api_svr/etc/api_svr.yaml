@@ -21,7 +21,8 @@ WalletRpc:
     - 127.0.0.1:8083
   Timeout: 3000
 
-# api_secret AES-GCM 解密 key（与 sign_svr 一致；生产 KMS）
+# api_secret AES-GCM 解密 key（与 sign_svr/callback_svr 一致）
+# 此处为开发默认值兜底；**生产必须环境变量 SECRET_ENC_KEY 注入**（env 覆盖本值，本地亦可 .env）
 SecretEncKey: "dev-local-secret-enc-key-01"
 
 # nonce 防重放 Redis
@@ -31,3 +32,6 @@ Redis:
 
 # 收银台访问凭证密钥（空 = 不校验；演示置空便于轮询）
 CashierSecret: ""
+
+# 收银台入口地址（建单响应 cashier_url 拼接；CashierSecret 非空时自动附 ?t= 凭证）
+CashierBaseUrl: http://localhost:8088

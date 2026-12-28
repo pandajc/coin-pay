@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { fmtAmount } from "@/lib/format";
 
 interface OrderInfo {
@@ -110,6 +110,19 @@ export function OrderClient({ orderNo }: { orderNo: string }) {
   const closed = order.order_status === "CLOSED";
   const canceled = order.order_status === "CANCELED";
   const detecting = !paid && !closed && !canceled && (order.pay_status === "DETECTED" || order.pay_status === "CONFIRMING");
+
+  // 去收银台：附 redirect=本订单页，支付完成后收银台 "Back to merchant" 回跳到这里
+  // （订单数据由客户端轮询带回，渲染时已在浏览器环境）
+  const cashierHref = useMemo(() => {
+    if (!order.cashier_url) return "";
+    try {
+      const u = new URL(order.cashier_url);
+      u.searchParams.set("redirect", window.location.href);
+      return u.toString();
+    } catch {
+      return order.cashier_url;
+    }
+  }, [order.cashier_url]);
 
   // 剩余支付时间：与支付单同一窗口（expire_at 建单时由网关带回）
   const expireMs = order.expire_at ? new Date(order.expire_at).getTime() : null;
@@ -269,9 +282,9 @@ export function OrderClient({ orderNo }: { orderNo: string }) {
 
       {/* 操作区 */}
       <div className="mt-5 flex flex-col gap-3 sm:flex-row">
-        {!paid && !closed && !canceled && order.cashier_url && (
+        {!paid && !closed && !canceled && cashierHref && (
           <a
-            href={order.cashier_url}
+            href={cashierHref}
             className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:from-indigo-400 hover:to-violet-400 active:scale-[0.99]"
           >
             Proceed to payment

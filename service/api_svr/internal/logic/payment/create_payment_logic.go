@@ -9,6 +9,8 @@ import (
 	"encoding/hex"
 	"fmt"
 
+	coinhmac "coin-pay/common/hmac"
+
 	"coin-pay/service/api_svr/internal/deps"
 	"coin-pay/service/api_svr/internal/middleware"
 	"coin-pay/service/api_svr/internal/svc"
@@ -68,6 +70,17 @@ func (l *CreatePaymentLogic) CreatePayment(req *types.CreatePaymentReq) (resp *t
 		Token:          req.Token,
 		ExpectedAmount: rpcResp.ExpectedAmount,
 		ExpireAt:       rpcResp.ExpireAt,
-		CashierUrl:     fmt.Sprintf("http://localhost:8088/?pay_id=%s", rpcResp.PayId),
+		CashierUrl:     l.cashierURL(rpcResp.PayId),
 	}, nil
+}
+
+// cashierURL 收银台链接签发（td_v3 §10.2，G7 补齐签发端）：
+// {base}?pay_id={pay_id}；配置了 CashierSecret 时附 t=HEX(HMAC-SHA256(secret, pay_id))
+// （校验端 cashier_get_payment_logic 同公式；secret 为空 = 收银台不校验，不带 t）
+func (l *CreatePaymentLogic) cashierURL(payID string) string {
+	u := fmt.Sprintf("%s/?pay_id=%s", l.svcCtx.Config.CashierBaseUrl, payID)
+	if secret := l.svcCtx.Config.CashierSecret; secret != "" {
+		u += "&t=" + coinhmac.SignString(secret, payID)
+	}
+	return u
 }

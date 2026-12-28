@@ -295,8 +295,8 @@ type WalletRecord struct {
 	Priv []byte `json:"priv"` // 32B 原始私钥（不出本库）
 }
 
-// WalletRefs 平台钱包 key_ref 全集
-var WalletRefs = []string{"sweep", "fee", "operator", "cold"}
+// WalletRefs 平台钱包 key_ref 全集（refund=退款出金钱包：固定单一来源，扫链按 from 识别退款交易）
+var WalletRefs = []string{"sweep", "fee", "operator", "cold", "refund"}
 
 // WalletKey LevelDB key：wallet:{ref}
 func WalletKey(ref string) []byte {

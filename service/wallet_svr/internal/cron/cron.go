@@ -21,7 +21,7 @@ func Start(ctx context.Context, svcCtx *svc.ServiceContext, d *deps.Deps) {
 	go settleBatchRound(ctx, svcCtx, d)    // 结算批次生成（Pending→Available→GENERATED）
 	go releaseAddress(ctx, svcCtx, d)      // SWEEPED + 冷却期满 → FREE
 	go sweepBackfill(ctx, svcCtx, d)       // sweep.batch 事件丢失兜底（sweep_tx 对账）
-	go balanceSnapshot()                   // 地址余额快照
+	go refundBookingRound(ctx, svcCtx, d)  // 退款记账轮（REFUND_IN/REFUND_OUT，幂等兜底拉取）
 }
 
 // deriveRound 地址池自动补给：每 CheckIntervalMs 检查各链 FREE 水位，
@@ -76,10 +76,12 @@ func settleBatchRound(ctx context.Context, svcCtx *svc.ServiceContext, d *deps.D
 	}
 }
 
-// releaseAddress 地址冷却释放：冷却期满（reuse_ready_at ≤ now）→ FREE。
+// releaseAddress 地址冷却释放：冷却期满（reuse_ready_at ≤ now）且余额快照=0 → FREE。
 // 覆盖两类：SWEEPED（归集完成，SetSweeped 置冷却起点）与 BOUND（未付款终态单
 // CLOSED/CANCELED，order_svr SetClosedAddrCooldown 置冷却起点）。
-// reuse_ready_at 仅由终态/归集完成路径写入，非终态地址不会被误放。
+// 释放校验（td_v3 §4.5）：balance 快照非零 = 冷却期收到异常资金（晚付/重复付），
+// 阻拦释放 → 地址保持 SWEEPED/BOUND + tx_receipt MISMATCH 待人工；快照由 chain_svr
+// balanceSnapshotRound 刷新（sweep 清空后 0 会及时写回，冷却 ≥ 5min ≫ 快照间隔）。
 // wallet_svr 是地址状态唯一写者。
 func releaseAddress(ctx context.Context, svcCtx *svc.ServiceContext, d *deps.Deps) {
 	q := d.Query
@@ -94,7 +96,8 @@ func releaseAddress(ctx context.Context, svcCtx *svc.ServiceContext, d *deps.Dep
 			res, err := q.AddressPoolTab.WithContext(ctx).
 				Where(q.AddressPoolTab.Status.In(consts.AddrSweeped, consts.AddrBound),
 					q.AddressPoolTab.ReuseReadyAt.IsNotNull(),
-					q.AddressPoolTab.ReuseReadyAt.Lte(now)).
+					q.AddressPoolTab.ReuseReadyAt.Lte(now),
+					q.AddressPoolTab.Balance.Eq("0")).
 				Updates(map[string]interface{}{"status": consts.AddrFree, "bound_pay_id": ""})
 			if err != nil {
 				logx.Errorf("[release] %v", err)
@@ -146,11 +149,21 @@ func sweepBackfill(ctx context.Context, svcCtx *svc.ServiceContext, d *deps.Deps
 	}
 }
 
-// balanceSnapshot：地址余额快照（扫链已实时记录入账，快照列为辅助展示）
-func balanceSnapshot() {
+// refundBookingRound 退款记账轮：晚付到账（ORDER_CLOSED 回执）REFUND_IN + 退款出金
+// （refund CONFIRMED）REFUND_OUT。轮询拉取而非事件驱动：记账是最终一致（≤30s 延迟），
+// entry_no 幂等可重入，重启/丢事件天然自愈。地址余额快照职责移至 chain_svr（唯一有链客户端方）。
+func refundBookingRound(ctx context.Context, svcCtx *svc.ServiceContext, d *deps.Deps) {
+	lg := ledger.New(svcCtx.Config, d.Query, svcCtx.DB, d.Broker, d.Repos)
 	t := time.NewTicker(30 * time.Second)
 	defer t.Stop()
-	for range t.C {
-		logx.Debug("balance snapshot tick")
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			if err := lg.RefundBookingRound(ctx); err != nil {
+				logx.Errorf("[refund-ledger] %v（下轮重试）", err)
+			}
+		}
 	}
 }

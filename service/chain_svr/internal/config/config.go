@@ -44,4 +44,16 @@ type Config struct {
 		FuelMinNative        string `json:",default=1000000000000000"`  // 低于此值才加油
 		ReuseCooldownMinutes int64  `json:",default=5"`                 // 归集完成→可复用冷却
 	}
+
+	// 退款执行（晚付异常订单原路退款；wallet:refund 固定出金钱包，扫链按 from 识别）
+	Refund struct {
+		IntervalMs int64 `json:",default=10000"` // 执行轮询间隔
+	}
+
+	// 地址余额快照（td_v3 §4.5：eth_call native/balanceOf 定期刷新 address_pool_tab，
+	// 供复用保险（绑定前余额=0）/释放校验/异常资金发现。chain_svr 是唯一有链客户端方）
+	Snapshot struct {
+		IntervalMs int64 `json:",default=60000"` // 快照轮询间隔
+		BatchSize  int64 `json:",default=200"`   // 每轮采样地址数（按 last_balance_at 轮转全池）
+	}
 }

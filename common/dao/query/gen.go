@@ -28,6 +28,8 @@ func Use(db *gorm.DB, opts ...gen.DOOption) *Query {
 		MerchantTab:        newMerchantTab(db, opts...),
 		PaymentsTab:        newPaymentsTab(db, opts...),
 		PayoutTaskTab:      newPayoutTaskTab(db, opts...),
+		ReconcileResultTab: newReconcileResultTab(db, opts...),
+		RefundTab:          newRefundTab(db, opts...),
 		SettlementBatchTab: newSettlementBatchTab(db, opts...),
 		SweepTaskTab:       newSweepTaskTab(db, opts...),
 		SweepTxTab:         newSweepTxTab(db, opts...),
@@ -50,6 +52,8 @@ type Query struct {
 	MerchantTab        merchantTab
 	PaymentsTab        paymentsTab
 	PayoutTaskTab      payoutTaskTab
+	ReconcileResultTab reconcileResultTab
+	RefundTab          refundTab
 	SettlementBatchTab settlementBatchTab
 	SweepTaskTab       sweepTaskTab
 	SweepTxTab         sweepTxTab
@@ -73,6 +77,8 @@ func (q *Query) clone(db *gorm.DB) *Query {
 		MerchantTab:        q.MerchantTab.clone(db),
 		PaymentsTab:        q.PaymentsTab.clone(db),
 		PayoutTaskTab:      q.PayoutTaskTab.clone(db),
+		ReconcileResultTab: q.ReconcileResultTab.clone(db),
+		RefundTab:          q.RefundTab.clone(db),
 		SettlementBatchTab: q.SettlementBatchTab.clone(db),
 		SweepTaskTab:       q.SweepTaskTab.clone(db),
 		SweepTxTab:         q.SweepTxTab.clone(db),
@@ -103,6 +109,8 @@ func (q *Query) ReplaceDB(db *gorm.DB) *Query {
 		MerchantTab:        q.MerchantTab.replaceDB(db),
 		PaymentsTab:        q.PaymentsTab.replaceDB(db),
 		PayoutTaskTab:      q.PayoutTaskTab.replaceDB(db),
+		ReconcileResultTab: q.ReconcileResultTab.replaceDB(db),
+		RefundTab:          q.RefundTab.replaceDB(db),
 		SettlementBatchTab: q.SettlementBatchTab.replaceDB(db),
 		SweepTaskTab:       q.SweepTaskTab.replaceDB(db),
 		SweepTxTab:         q.SweepTxTab.replaceDB(db),
@@ -123,6 +131,8 @@ type queryCtx struct {
 	MerchantTab        *merchantTabDo
 	PaymentsTab        *paymentsTabDo
 	PayoutTaskTab      *payoutTaskTabDo
+	ReconcileResultTab *reconcileResultTabDo
+	RefundTab          *refundTabDo
 	SettlementBatchTab *settlementBatchTabDo
 	SweepTaskTab       *sweepTaskTabDo
 	SweepTxTab         *sweepTxTabDo
@@ -143,6 +153,8 @@ func (q *Query) WithContext(ctx context.Context) *queryCtx {
 		MerchantTab:        q.MerchantTab.WithContext(ctx),
 		PaymentsTab:        q.PaymentsTab.WithContext(ctx),
 		PayoutTaskTab:      q.PayoutTaskTab.WithContext(ctx),
+		ReconcileResultTab: q.ReconcileResultTab.WithContext(ctx),
+		RefundTab:          q.RefundTab.WithContext(ctx),
 		SettlementBatchTab: q.SettlementBatchTab.WithContext(ctx),
 		SweepTaskTab:       q.SweepTaskTab.WithContext(ctx),
 		SweepTxTab:         q.SweepTxTab.WithContext(ctx),

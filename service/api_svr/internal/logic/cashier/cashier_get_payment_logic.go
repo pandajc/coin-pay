@@ -10,6 +10,7 @@ import (
 	coinhmac "coin-pay/common/hmac"
 
 	"coin-pay/service/api_svr/internal/deps"
+	"coin-pay/service/api_svr/internal/refund"
 	"coin-pay/service/api_svr/internal/svc"
 	"coin-pay/service/api_svr/internal/types"
 	order "coin-pay/service/order_svr/order"
@@ -45,15 +46,5 @@ func (l *CashierGetPaymentLogic) CashierGetPayment(req *types.CashierGetPaymentR
 	if err != nil {
 		return nil, err
 	}
-	return &types.PaymentResp{
-		PayId:           p.PayId,
-		Status:          p.Status,
-		MerchantOrderNo: p.MerchantOrderNo,
-		ExpectedAmount:  p.ExpectedAmount,
-		PaidAmount:      p.PaidAmount,
-		DepositAddr:     p.DepositAddr,
-		Token:           p.TokenAddr,
-		ChainId:         p.ChainId,
-		ExpireAt:        p.ExpireAt,
-	}, nil
+	return refund.PaymentView(l.ctx, l.deps, p), nil
 }

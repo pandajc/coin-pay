@@ -34,3 +34,14 @@ Sweep:
   FuelPerAddr: "0.01"                  # 每地址加油 0.01 native（decimal 人类可读口径）
   FuelMinNative: "0.001"
   ReuseCooldownMinutes: 5
+
+# 退款执行（晚付异常订单原路退款）：wallet:refund（anvil key1）固定出金，
+# gas 已有（anvil 预置 10000），各代币退款余额需运营注资——缺余额时 EstimateGas 失败行保留 SENDING 重试
+Refund:
+  IntervalMs: 10000
+
+# 地址余额快照：native 全状态地址 + 代币余额（绑定地址按其订单代币），
+# 供复用保险（FREE 且 balance=0 才可绑定）与释放校验（冷却期满且 balance=0 才释放）
+Snapshot:
+  IntervalMs: 60000
+  BatchSize: 200

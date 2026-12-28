@@ -55,6 +55,12 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext, deps *
 				Path:    "/payments/:payId",
 				Handler: cashier.CashierGetPaymentHandler(serverCtx, deps),
 			},
+			{
+				// 收银台提交退款申请（支付页退款按钮；真实鉴权=用户 EIP-712 签名）
+				Method:  http.MethodPost,
+				Path:    "/payments/:payId/refund",
+				Handler: cashier.CashierRefundPaymentHandler(serverCtx, deps),
+			},
 		},
 		rest.WithPrefix("/api/v1/cashier"),
 	)
@@ -92,6 +98,12 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext, deps *
 					Method:  http.MethodPost,
 					Path:    "/payments/:payId/cancel",
 					Handler: payment.CancelPaymentHandler(serverCtx, deps),
+				},
+				{
+					// 商家提交退款申请（晚付异常订单；用户 EIP-712 签名，签名者须为原支付钱包）
+					Method:  http.MethodPost,
+					Path:    "/payments/:payId/refund",
+					Handler: payment.RefundPaymentHandler(serverCtx, deps),
 				},
 			}...,
 		),

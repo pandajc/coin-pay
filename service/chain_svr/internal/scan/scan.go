@@ -4,13 +4,17 @@
 //	判定（chain_svr 有全库上下文）：金额≥应付 且 WAITING_PAYMENT → 确认（多付标记）；
 //	EXPIRED 缓冲期内 → 复活（late）；欠付/重复付/已终态 → tx_receipt MISMATCH 两级分级；
 //	无绑定地址 → 仅记录备案（review_flag=0）
+//	退款确认：from=退款钱包 wallet:refund（固定单一来源，出账必为退款）→ 按
+//	refund_tab.refund_tx_hash 命中推 SENDING→CONFIRMED；哈希未命中按 (收款人,代币,金额) 语义兜底
 //	分发：确认结果经 Kafka payment.confirmed 发给 order_svr（状态机）/wallet_svr（记账）/
 //	callback_svr（回调商家）；广播失败的行 processed=0，由补发扫描兜底重投
 package scan
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"math/big"
 	"time"
 
 	"coin-pay/common/chain"
@@ -20,10 +24,12 @@ import (
 	"coin-pay/common/dao/repo"
 	"coin-pay/common/mq"
 	"coin-pay/service/chain_svr/internal/svc"
+	"coin-pay/service/sign_svr/sign_client"
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/zeromicro/go-zero/core/logx"
+	"gorm.io/gorm"
 )
 
 // ConfirmedPayload payment.confirmed 负载（callback_svr deliver.EventPayload 为其子集）
@@ -44,18 +50,35 @@ type Scanner struct {
 	repos  *repo.Repos
 	broker *mq.Broker
 	chainC *chain.Client
+	signer sign_client.Sign
 	tokens []common.Address
 	mu     chan struct{}
+
+	refundAddr common.Address // wallet:refund（退款出金钱包，固定单一来源）
 }
 
-func New(c *svc.ServiceContext, query *query.Query, repos *repo.Repos, broker *mq.Broker, chainC *chain.Client) *Scanner {
+func New(c *svc.ServiceContext, query *query.Query, repos *repo.Repos, broker *mq.Broker, chainC *chain.Client, signer sign_client.Sign) *Scanner {
 	toks := make([]common.Address, 0, len(c.Config.Chain.TokenAddrs))
 	for _, t := range c.Config.Chain.TokenAddrs {
 		if t != "" {
 			toks = append(toks, common.HexToAddress(t))
 		}
 	}
-	return &Scanner{Svc: c, query: query, repos: repos, broker: broker, chainC: chainC, tokens: toks, mu: make(chan struct{}, 1)}
+	return &Scanner{Svc: c, query: query, repos: repos, broker: broker, chainC: chainC, signer: signer, tokens: toks, mu: make(chan struct{}, 1)}
+}
+
+// loadRefundAddr 退款钱包地址（sign_svr 引导生成后不变；取不到时退款确认关闭，不影响收单扫链）
+func (s *Scanner) loadRefundAddr(ctx context.Context) {
+	if s.refundAddr != (common.Address{}) || s.signer == nil {
+		return
+	}
+	resp, err := s.signer.GetWalletAddress(ctx, &sign_client.GetWalletAddressReq{KeyRef: "wallet:" + consts.WalletRefRefund})
+	if err != nil {
+		logx.Errorf("[scan] 退款钱包地址获取失败（退款确认关闭）: %v", err)
+		return
+	}
+	s.refundAddr = common.HexToAddress(resp.Addr)
+	logx.Infof("[scan] 退款确认开启: from=%s 出账按 refund_tab 识别", s.refundAddr.Hex())
 }
 
 // Enabled TokenAddrs/RpcURL 未配置时跳过（本地无 anvil 不刷错误日志）
@@ -111,6 +134,8 @@ func (s *Scanner) scanOnce(ctx context.Context) error {
 		return nil
 	}
 	defer func() { <-s.mu }()
+
+	s.loadRefundAddr(ctx)
 
 	cfg := s.Svc.Config
 	// confirmations=0 允许（anvil 即时出块场景：付款交易本身就是最新块，
@@ -178,6 +203,13 @@ func (s *Scanner) handleLog(ctx context.Context, l types.Log) error {
 	if err != nil {
 		return err
 	}
+
+	// 退款交易识别（先于收单判定）：from=退款钱包 出账必为退款操作，
+	// 用户钱包是外部地址，走后面的"非本系统地址"分支会被静默丢弃
+	if s.refundAddr != (common.Address{}) && from == s.refundAddr {
+		return s.handleRefundLog(ctx, l, to, amount)
+	}
+
 	q := s.query
 
 	// 幂等：tx_hash 唯一（用户支付交易一对一）
@@ -254,6 +286,41 @@ func (s *Scanner) handleLog(ctx context.Context, l types.Log) error {
 		receipt.Status, receipt.ReviewFlag, receipt.MismatchReason = consts.ReceiptMismatch, consts.ReviewPending, consts.MismatchOrderClosed
 	}
 	return s.insertReceipt(ctx, receipt)
+}
+
+// handleRefundLog 退款确认：refund_tab SENDING → CONFIRMED（已上链）。
+// 主路径按 refund_tx_hash 命中；未命中按 (收款人=to, 代币, 金额) 语义兜底
+// （广播后崩溃未落哈希 / 同 nonce 替换后哈希漂移），回填真实上链哈希。
+// 两条路都不中 → 退款钱包异常出账，告警转人工
+func (s *Scanner) handleRefundLog(ctx context.Context, l types.Log, to common.Address, amount *big.Int) error {
+	txHash := l.TxHash.Hex()
+	repos := s.repos.Refund
+	amountStr := chain.WeiToDecimal18(amount)
+
+	row, err := repos.FindByRefundTxHash(ctx, txHash)
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return err
+	}
+	if row == nil {
+		row, err = repos.FindSendingByPayee(ctx, to.Hex(), l.Address.Hex(), amountStr)
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+	}
+	if row == nil {
+		logx.Errorf("[scan] 退款钱包异常出账（无对应退款单，人工核对）: tx=%s to=%s token=%s amount=%s",
+			txHash, to.Hex(), l.Address.Hex(), amountStr)
+		return nil
+	}
+	if row.Status != consts.RefundSending {
+		return nil // 已 CONFIRMED（重复扫到）/FAILED 等，不回退
+	}
+	if err := repos.MarkStatus(ctx, row.PayID, consts.RefundConfirmed, txHash); err != nil {
+		return err
+	}
+	logx.Infof("[scan] REFUND CONFIRMED: pay=%s refund=%s tx=%s to=%s amount=%s",
+		row.PayID, row.RefundNo, txHash, to.Hex(), amountStr)
+	return nil
 }
 
 func (s *Scanner) insertReceipt(ctx context.Context, r *model.TxReceiptTab) error {

@@ -37,9 +37,9 @@ type HmacAuthMiddleware struct {
 	window int64 // 秒
 }
 
-// Queryer 便于单测注入的最小接口
+// Queryer 便于单测注入的最小接口（ctx 贯穿：DB 查询随请求取消/超时）
 type Queryer interface {
-	MerchantByKey(key string) (id int64, secretEnc, prevSecretEnc string, status int16, err error)
+	MerchantByKey(ctx context.Context, key string) (id int64, secretEnc, prevSecretEnc string, status int16, err error)
 }
 
 func NewHmacAuth(q Queryer, rds *redis.Redis, box *secret.Box, windowSeconds int64) *HmacAuthMiddleware {
@@ -60,7 +60,7 @@ func (m *HmacAuthMiddleware) Handle(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 
-		id, secretEnc, prevEnc, status, err := m.q.MerchantByKey(key)
+		id, secretEnc, prevEnc, status, err := m.q.MerchantByKey(r.Context(), key)
 		if err != nil || status != 1 {
 			http.Error(w, "invalid api key", http.StatusUnauthorized)
 			return
