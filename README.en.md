@@ -10,7 +10,7 @@ The implementation consists of 7 go-zero microservices, events flow through Kafk
 
 ## Payment Demo
 
-https://github.com/user-attachments/assets/20aceef9-5625-4626-a371-e5386208914a
+https://github.com/user-attachments/assets/55b6be5d-1b6c-449a-ae3e-26a0624cc48f
 
 > If the inline player doesn't load, open [docs/coinpay.mp4](docs/coinpay.mp4) directly.
 

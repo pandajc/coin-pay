@@ -11,7 +11,7 @@ coin-pay 是一个**托管型、全自动的 Web3 收单网关**：商户通过 
 
 ## 支付演示
 
-https://github.com/user-attachments/assets/20aceef9-5625-4626-a371-e5386208914a
+https://github.com/user-attachments/assets/55b6be5d-1b6c-449a-ae3e-26a0624cc48f
 
 > 内嵌播放不可用时，可直接打开 [docs/coinpay.mp4](docs/coinpay.mp4)。
 
