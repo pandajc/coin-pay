@@ -22,8 +22,8 @@ sequenceDiagram
     A->>O: CreatePayment (幂等建单 WAITING_PAYMENT)
     A->>W: AcquireAddress (CAS 领取 FREE 地址)
     A-->>M: pay_id + 收银台 URL (附 t 凭证)
-    U->>C: 打开收银台 (倒计时 + 选币 + 二维码)
-    U->>U: 钱包 ERC20 transfer 到收款地址
+    U->>C: 打开收银台 (倒计时 + 资产选择 + 二维码)
+    U->>U: 钱包转账至收款地址
     CH->>CH: 扫链捕获 Transfer<br/>判定金额/绑定/幂等 (tx_hash 唯一)
     CH->>K: cpay.payment.confirmed
     K->>O: 消费

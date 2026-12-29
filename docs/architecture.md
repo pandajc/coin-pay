@@ -34,7 +34,7 @@ flowchart LR
     end
 
     subgraph ONCHAIN["EVM 链 (anvil :8546)"]
-        TOKEN["TokenA (ERC20)"]
+        TOKEN["TokenA"]
         BS["BatchSweep 合约"]
     end
 
@@ -44,7 +44,7 @@ flowchart LR
     API --> WALLET
     MALL -- "跳转 cashier_url" --> CASH
     CASH -- "轮询支付状态" --> API
-    USER -- "ERC20 transfer 付款" --> TOKEN
+    USER -- "链上转账付款" --> TOKEN
 
     CHAIN -- "扫 Transfer 事件" --> TOKEN
     CHAIN -- "fuel/approve/sweep/退款" --> BS
